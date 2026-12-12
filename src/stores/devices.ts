@@ -47,7 +47,7 @@ export const useDevicesStore = defineStore('devices', () => {
     if (err instanceof ApiError) {
       if (err.isAuth) {
         authFailed.value = true
-        return 'API:t avvisade token (401). Kontrollera SMART_HOME_API_TOKEN.'
+        return 'Sessionen gäller inte längre. Logga in igen.'
       }
       return err.message
     }

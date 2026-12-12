@@ -76,7 +76,7 @@ export const useSensorsStore = defineStore('sensors', () => {
     } catch (err) {
       error.value =
         err instanceof ApiError && err.isAuth
-          ? 'API:t avvisade token (401). Kontrollera SMART_HOME_API_TOKEN.'
+          ? 'Sessionen gäller inte längre. Logga in igen.'
           : err instanceof Error
             ? err.message
             : 'Kunde inte hämta sensorer.'
