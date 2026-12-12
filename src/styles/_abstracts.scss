@@ -1,0 +1,5 @@
+// Auto-injicerat i varje .scss-fil och <style lang="scss"> via vite.config.ts.
+// Får bara innehålla sådant som inte genererar CSS (variabler, funktioner,
+// mixins) – annars dupliceras CSS i varje komponent.
+@forward './tokens';
+@forward './mixins';

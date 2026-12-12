@@ -1,0 +1,238 @@
+# Hemmet
+
+Webbapp för att styra uttag, grupper och sensorer via ditt smart-home-API.
+Vite + Vue 3 + TypeScript + SCSS. Byggd för att fungera lika bra med tummen på
+en telefon som med mus på en stor skärm.
+
+## Kom igång
+
+```bash
+npm install
+cp .env.example .env.local   # fyll i din token
+npm run dev
+```
+
+Appen körs på `http://localhost:5173`. Dev-servern lyssnar även på nätverkets
+IP, så du kan öppna den i telefonen på samma wifi (adressen skrivs ut vid start).
+
+> **Starta om dev-servern efter ändringar i `.env.local`.** Vite läser
+> miljövariablerna vid uppstart, så en ny token slår inte igenom förrän då.
+> Symptomet är annars ett `401 unauthorized` som ser ut som en felaktig token.
+
+### Miljövariabler
+
+| Variabel | Beskrivning |
+| --- | --- |
+| `SMART_HOME_API_URL` | Base-URL inklusive `/api/v1` |
+| `SMART_HOME_API_TOKEN` | Bearer-token. Läses bara server-side |
+| `SMART_HOME_API_INSECURE_TLS` | `1` när API:t har självsignerat certifikat |
+
+Ingen av dem har `VITE_`-prefix, och det är avsiktligt: Vite exponerar bara
+`VITE_*` för klientkoden, så token kan inte råka hamna i bundlen.
+
+## Hur anropen går
+
+Klienten anropar **alltid** `/api/v1/...` på sin egen origin. Aldrig
+`https://…:8081` direkt.
+
+```
+webbläsare → /api/v1/plugs → proxy (lägger på token, godtar certet) → API:t
+```
+
+Proxyn finns i två utföranden med samma kontrakt:
+
+| Miljö | Implementation |
+| --- | --- |
+| Lokalt | `server.proxy` i `vite.config.ts` |
+| Vercel | `api/[...path].ts` |
+
+Det löser tre saker på en gång:
+
+1. **Token hamnar aldrig i webbläsaren.** Den sätts server-side.
+2. **Certifikatet.** API:t har ett självsignerat cert med `CN=localhost`
+   (SAN: `localhost`, `127.0.0.1`). En webbläsare vägrar sådana anrop helt –
+   det är inte en varning man kan klicka bort för `fetch()`. Proxyn stänger av
+   verifieringen bara mot den här värden, aldrig globalt.
+3. **CORS.** Samma origin, inga preflight-anrop.
+
+## Innan du lägger ut på Vercel
+
+**Sätt deployment-skydd.** Proxyn lägger på din token åt alla som kan nå
+appen. En publik Vercel-URL utan skydd betyder att vem som helst som hittar
+adressen kan tända och släcka i ditt hem. Slå på Vercel Authentication eller
+Password Protection på projektet.
+
+```bash
+vercel env add SMART_HOME_API_URL production
+vercel env add SMART_HOME_API_TOKEN production
+vercel env add SMART_HOME_API_INSECURE_TLS production   # 1
+```
+
+Två saker att räkna med:
+
+- **API:t måste vara nåbart från internet.** Vercels funktioner kör i molnet,
+  inte i ditt wifi. Ligger `engelskagangen.ddns.net:8081` bakom en router som
+  inte är öppen utifrån, svarar proxyn `502`.
+- **Ett riktigt certifikat är den bättre vägen.** Caddy eller nginx med
+  Let's Encrypt framför API:t gör att `SMART_HOME_API_INSECURE_TLS` kan tas
+  bort helt, och då verifieras certet som det ska.
+
+## Struktur
+
+```
+api/[...path].ts        proxy i produktion
+src/api/                HTTP-klient, typer, normalisering av API-svar
+src/stores/             Pinia: uttag + grupper, sensorer, notiser
+src/composables/        tema, bakgrundsuppdatering, elementstorlek
+src/components/charts/  diagram, stat-rutor, tabellvyer
+src/components/ui/      knappar, reglage, ark, fält
+src/views/              en fil per route
+src/styles/             tokens, mixins, global CSS
+```
+
+### `src/api/normalize.ts`
+
+Enda stället som känner till API:ts fältnamn. De är verifierade mot riktiga
+svar, och de är inte alltid de man gissar:
+
+| Domänmodell | API-fält |
+| --- | --- |
+| `watt` / `volt` / `milliamp` | `power_w` / `voltage_v` / `current_ma` |
+| `temperature` / `humidity` | `temperature_c` / `humidity_pct` |
+| `batteryLevel` | `battery` – en **nivå** (`"high"`), inte procent |
+| `color` (grupp) | `icon_color` |
+| `at` | `time` eller `created_at` beroende på endpoint |
+
+Listor kommer ibland som `[...]`, ibland inslagna i `{days:[...]}` eller
+`{readings:[...]}`. Byter API:t ett fältnamn blir värdet tomt istället för att
+appen kraschar — och allt som behöver rättas ligger i den filen.
+
+Två saker som är lätta att missa:
+
+- **`/plugs/{id}` svarar utan `ip` och `version`.** De finns bara i listan. Därför
+  slås ett färskt uttag samman med det befintliga i stället för att ersätta det
+  (`merge()` i `src/stores/devices.ts`) – annars försvinner IP-adressen ur
+  gränssnittet efter varje toggling.
+- **Batteri rapporteras som nivå, inte procent.** Appen visar "Hög"/"Medel"/"Låg"
+  i stället för att räkna om det till en siffra som inte finns.
+
+## Gruppikoner
+
+`icon` på gruppen är fritext. Frontend avgör hur strängen visas, i den här
+ordningen:
+
+1. **Matchar ett ikonnamn** → appens SVG-ikon ritas (`"sofa"`, `"desk"`, `"pot"`).
+2. **Allt annat** → visas som text, vilket täcker emoji (`"🛋️"`). Klipps till
+   två tecken, delat på grafem så en emoji inte halveras.
+3. **Tomt eller `null`** → ikonen gissas från gruppens namn
+   ("Kök" → kastrull, "Tvättstuga" → tvättmaskin).
+
+Logiken ligger i `src/utils/groupIcons.ts` och är testbar utan DOM.
+
+### Namn frontend känner igen
+
+Appen använder **egna inline-ikoner, inte Lucide** – det finns ingen
+ikon-dependency. Dessa namn ritas som SVG:
+
+```
+layers  lamp  sofa  bed   desk   pot    coffee  bath   washer  window
+tree    plant snow­flake  star  monitor gamepad music   garage  car    sun
+bolt    plug  power thermometer  droplet battery clock  calendar home   history
+```
+
+Vanliga Lucide-namn mappas till närmaste motsvarighet (`cooking-pot` → `pot`,
+`washing-machine` → `washer`, `couch` → `sofa`, `lightbulb` → `lamp`,
+`sprout` → `plant`, `gamepad-2` → `gamepad`, `tv` → `monitor`). Hela tabellen
+ligger i `ALIASES` i samma fil.
+
+Ett namn som varken finns eller har ett alias faller tillbaka till text, så
+`"cog"` skulle visas som bokstäverna `co`. Lägg till ikonen i
+`src/components/ui/icons.ts` eller ett alias om det händer.
+
+Fritexten renderas alltid via `{{ }}`, aldrig `v-html` – fältet kommer från
+API:t och ska inte kunna injicera markup.
+
+### Färg (`icon_color`)
+
+Fältet är en hexfärg, t.ex. `#f59e0b`. Frontend sparar och skickar **exakt**
+det värdet – ingen översättning, ingen temavariant i DB:t.
+
+#### Varför färgen ibland visas justerad
+
+En godtycklig hexfärg fungerar inte i båda teman. Mätt mot appens ytor:
+
+| Färg | mot `#171d27` (mörkt) | mot `#ffffff` (ljust) |
+| --- | --- | --- |
+| `#f59e0b` | 7.3:1 | **2.15:1** – för svag |
+| `#ffff00` | 15.9:1 | **1.07:1** – oläslig |
+| `#000000` | **1.24:1** – oläslig | 21:1 |
+
+Därför går färgen genom `safeIconColor()` vid rendering:
+
+1. Klarar den redan **≥3:1 mot båda ytorna** används den oförändrad.
+2. Annars flyttas **bara ljusheten**, så lite som möjligt, tills den gör det.
+   Nyans och mättnad rörs aldrig, så färgvalet känns igen – `#f59e0b` blir
+   `#d68100`, inte något annat.
+3. Går det inte alls faller ikonen tillbaka på standardfärgen, hellre än att
+   bli osynlig.
+
+Matten ligger i `src/utils/color.ts` (OKLCH + WCAG-kontrast, utan beroenden).
+Kontrollen görs på den **kvantiserade** färgen, inte flyttalsvarianten – 8
+bitar per kanal kan annars flytta luminansen precis under gränsen.
+
+Hela sRGB svept i steg om 8 per kanal (32 768 färger): varje färg får ett
+läsbart resultat, och 30.7 % passerar oförändrade.
+
+Väljaren säger till när en egen färg behövde justeras, och förhandsrutan visar
+den variant som faktiskt ritas.
+
+#### Förvalda färger
+
+Validerade mot **båda** ytorna – ljushetsband, kromafloor och ≥3:1 kontrast –
+så de renderas alltid exakt som de är sparade:
+
+```
+#3987e5 blå    #9085e9 violett   #d55181 rosa   #e66767 röd
+#d95926 orange #c98500 gul       #199e70 grön
+```
+
+Validatorn klagar dessutom på CVD-separation mellan *grannfärger* i listan.
+Den kontrollen gäller diagramserier som ligger i samma plot och måste skiljas
+åt på färg – den är medvetet inte tillämpad här, eftersom varje gruppfärg står
+ensam på sitt kort med gruppens namn intill. Färgen bär alltså aldrig
+information på egen hand.
+
+## Diagrammen
+
+Färgerna är inte valda på känsla. De är validerade mot appens faktiska ytor
+(`#171d27` mörkt, `#ffffff` ljust) för ljushetsband, kromafloor,
+färgblindhetsseparation och kontrast. Ljust och mörkt läge har **egna** steg,
+inte en automatisk invertering.
+
+| Token | Mörkt | Ljust | Används till |
+| --- | --- | --- | --- |
+| `--viz-1` | `#3987e5` | `#2a78d6` | luftfuktighet, effekt |
+| `--viz-2` | `#d95926` | `#eb6834` | temperatur |
+| `--viz-on` | `#c98500` | `#d97706` | på-perioder i tidslinjen |
+
+Ändrar du dem: kör om valideringen mot den yta diagrammen ritas på, annars är
+kontrasten inte längre känd.
+
+Två regler som styr formen:
+
+- **Temperatur och luftfuktighet ritas i separata diagram.** Två y-skalor i
+  samma plot antyder ett samband som inte finns i datan.
+- **Uttag utan effektmätning får en på/av-tidslinje i stället.** Effekt är noll
+  när uttaget är av, så ett effektdiagram skulle vara tomt – medan frågan man
+  faktiskt har är "när var lampan på?".
+
+Varje diagram har hovring med tooltip, tangentbordsnavigering (piltangenter)
+och en tabellvy, så inget värde bara går att nå med musen.
+
+## Kommandon
+
+```bash
+npm run dev      # dev-server med proxy
+npm run build    # typkontroll (vue-tsc) + produktionsbygge
+npm run preview  # förhandsgranska bygget
+```

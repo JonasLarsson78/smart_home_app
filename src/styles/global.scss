@@ -1,0 +1,305 @@
+/* `abstracts` (mixins + tokens) injiceras av vite.config.ts – se css.preprocessorOptions. */
+
+/* ---------------------------------------------------------------- tokens  */
+/* Som CSS-variabler, inte SCSS, så temat kan bytas i runtime.            */
+
+:root {
+  --bg: #0e1116;
+  --surface: #171d27;
+  --surface-2: #1e2531;
+  --surface-hover: #212936;
+  --border: #262f3d;
+  --border-strong: #374355;
+
+  --text: #e9edf4;
+  --text-muted: #98a3b4;
+  --text-faint: #6b7686;
+
+  --accent: #4c8dff;
+  --accent-hover: #6ba1ff;
+  --accent-soft: #4c8dff22;
+  --accent-contrast: #061024;
+
+  /* "På" är varmt gult – det läser som tänt ljus, inte bara som "aktiv". */
+  --on: #f7a53b;
+  --on-soft: #f7a53b1f;
+  --on-glow: #f7a53b40;
+  --off: #5d6879;
+
+  --success: #2fbf71;
+  --success-soft: #2fbf711f;
+  --danger: #f0574c;
+  --danger-soft: #f0574c1f;
+  --warn: #f5a524;
+  --warn-soft: #f5a5241f;
+
+  /* Diagramfärger – validerade mot ytan #171d27 med dataviz-validatorn:
+     alla sex kontroller passerar (ljushetsband, kromafloor, CVD-separation
+     ΔE 26.8, normalsyn ΔE 31.8, kontrast ≥3:1). Ändra inte utan att köra om
+     validatorn mot den yta diagrammen faktiskt ritas på. */
+  --viz-1: #3987e5; /* blå – fukt, effekt, minuter på */
+  --viz-2: #d95926; /* orange – temperatur */
+  --viz-grid: #262f3d; /* hårfin, ett steg från ytan */
+  --viz-axis: #374355;
+  --viz-ink: #98a3b4;
+  --viz-deemph: #46505f; /* kontextserie i sparklines */
+  /* Märkesfärg för "på" i tidslinjen. Egen ton, inte UI-gulet #f7a53b –
+     det ligger utanför ljushetsbandet (L 0.79) för en datamarkering. */
+  --viz-on: #c98500;
+
+  --temp: #d95926;
+  --humidity: #3987e5;
+  --battery: #0ca30c;
+
+  /* Statusfärger – reserverade, används aldrig som serie-färg.
+     Följs alltid av ikon + text, aldrig färg ensam. */
+  --status-good: #0ca30c;
+  --status-warning: #fab219;
+  --status-critical: #d03b3b;
+
+  --r-xs: 6px;
+  --r-sm: 9px;
+  --r-md: 13px;
+  --r-lg: 17px;
+  --r-xl: 24px;
+  --r-full: 999px;
+
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.28);
+  --shadow-md: 0 4px 14px rgb(0 0 0 / 0.3);
+  --shadow-lg: 0 14px 40px rgb(0 0 0 / 0.42);
+
+  --sp-1: 0.25rem;
+  --sp-2: 0.5rem;
+  --sp-3: 0.75rem;
+  --sp-4: 1rem;
+  --sp-5: 1.5rem;
+  --sp-6: 2rem;
+  --sp-7: 3rem;
+
+  --ease: cubic-bezier(0.32, 0.72, 0, 1);
+
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-t: env(safe-area-inset-top, 0px);
+
+  color-scheme: dark;
+}
+
+:root[data-theme='light'] {
+  --bg: #f3f5f9;
+  --surface: #ffffff;
+  --surface-2: #f6f8fb;
+  --surface-hover: #eef2f7;
+  --border: #e2e8f0;
+  --border-strong: #cdd6e2;
+
+  --text: #0f1724;
+  --text-muted: #5a6677;
+  --text-faint: #8b97a8;
+
+  --accent: #2563eb;
+  --accent-hover: #1d4fd7;
+  --accent-soft: #2563eb14;
+  --accent-contrast: #ffffff;
+
+  --on: #d97706;
+  --on-soft: #d9770614;
+  --on-glow: #d9770630;
+  --off: #94a1b2;
+
+  --success: #15924f;
+  --success-soft: #15924f14;
+  --danger: #d92d20;
+  --danger-soft: #d92d2014;
+  --warn: #b45309;
+  --warn-soft: #b4530914;
+
+  /* Egna steg för den ljusa ytan (#ffffff), inte en automatisk invertering.
+     Validerade separat: CVD ΔE 24.7, normalsyn ΔE 33.6, kontrast ≥3:1. */
+  --viz-1: #2a78d6;
+  --viz-2: #eb6834;
+  --viz-grid: #e5eaf1;
+  --viz-axis: #cdd6e2;
+  --viz-ink: #5a6677;
+  --viz-deemph: #b9c3d0;
+  --viz-on: #d97706;
+
+  --temp: #eb6834;
+  --humidity: #2a78d6;
+  --battery: #0ca30c;
+
+  --shadow-sm: 0 1px 2px rgb(16 24 40 / 0.06);
+  --shadow-md: 0 4px 14px rgb(16 24 40 / 0.08);
+  --shadow-lg: 0 14px 40px rgb(16 24 40 / 0.12);
+
+  color-scheme: light;
+}
+
+/* -------------------------------------------------------------- reset     */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+* {
+  margin: 0;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  /* Stoppar "gummi"-studsen i iOS Safari som får appen att kännas som en sida. */
+  overscroll-behavior-y: none;
+}
+
+body {
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--text);
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    'Helvetica Neue',
+    sans-serif;
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+img,
+svg {
+  display: block;
+  max-width: 100%;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  background: none;
+  border: 0;
+  padding: 0;
+  /* Tar bort den grå blinkningen vid tap i iOS. */
+  -webkit-tap-highlight-color: transparent;
+}
+
+a {
+  color: var(--accent);
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+h1,
+h2,
+h3,
+h4 {
+  line-height: 1.2;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+
+h1 {
+  font-size: 1.5rem;
+
+  @include up(md) {
+    font-size: 1.875rem;
+  }
+}
+
+h2 {
+  font-size: 1.125rem;
+
+  @include up(md) {
+    font-size: 1.25rem;
+  }
+}
+
+h3 {
+  font-size: 1rem;
+}
+
+/* Mätvärden ska inte hoppa i bredd när siffrorna ändras. */
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+::selection {
+  background: var(--accent-soft);
+}
+
+/* -------------------------------------------------------- scrollbars      */
+
+@supports selector(::-webkit-scrollbar) {
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--border-strong);
+    border: 3px solid transparent;
+    border-radius: var(--r-full);
+    background-clip: content-box;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--text-faint);
+    background-clip: content-box;
+  }
+}
+
+
+/* --------------------------------------------------- gruppfärger          */
+/*
+ * Gruppikonens färg sätts som inline-variabeln `--group-color-safe` av
+ * `groupColorStyle()` i src/utils/groupColors.ts. Värdet är redan kontrollerat
+ * mot båda ytorna där, så CSS:en behöver inte justera något – den läser bara
+ * `var(--group-color-safe, <standardfärg>)`.
+ */
+
+/* ------------------------------------------------------------- helpers    */
+
+.sr-only {
+  @include visually-hidden;
+}
+
+.page {
+  width: 100%;
+  max-width: $content-max;
+  margin-inline: auto;
+  padding: var(--sp-4);
+
+  @include up(md) {
+    padding: var(--sp-5) var(--sp-6) var(--sp-7);
+  }
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+}
+
+@include motion-safe {
+  .fade-enter-active,
+  .fade-leave-active {
+    transition: opacity 0.18s var(--ease);
+  }
+
+  .fade-enter-from,
+  .fade-leave-to {
+    opacity: 0;
+  }
+}

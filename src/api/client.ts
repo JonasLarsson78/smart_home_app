@@ -1,0 +1,130 @@
+/**
+ * HTTP-klient mot proxyn på egen origin.
+ *
+ * Klienten pratar ALDRIG direkt med https://…:8081. Den anropar `/api/v1/*`
+ * som vidarebefordras av Vites dev-proxy lokalt och av `api/[...path].ts` på
+ * Vercel. Det är proxyn som äger bearer-token och hanterar det självsignerade
+ * certifikatet, så inget av det finns i klientbundlen.
+ */
+
+const BASE = '/api/v1'
+
+/** Statusfrågor går ut till riktiga uttag över wifi och kan vara tröga. */
+const DEFAULT_TIMEOUT_MS = 30_000
+
+export class ApiError extends Error {
+  // Explicita fält istället för parameteregenskaper: `erasableSyntaxOnly`
+  // tillåter bara TS-syntax som kan strippas utan att ändra körbar kod.
+  readonly status: number
+  readonly body?: unknown
+
+  constructor(status: number, message: string, body?: unknown) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+    this.body = body
+  }
+
+  /** Token saknas eller avvisades av API:t – inget användaren kan klicka bort. */
+  get isAuth(): boolean {
+    return this.status === 401 || this.status === 403
+  }
+
+  get isNotFound(): boolean {
+    return this.status === 404
+  }
+
+  /** Nätverksfel, timeout eller proxy som inte nådde fram. */
+  get isOffline(): boolean {
+    return this.status === 0 || this.status === 502 || this.status === 504
+  }
+}
+
+export type Query = Record<string, string | number | boolean | undefined | null>
+
+interface RequestOptions {
+  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'
+  query?: Query
+  body?: unknown
+  signal?: AbortSignal
+  timeoutMs?: number
+}
+
+function buildUrl(path: string, query?: Query): string {
+  const url = `${BASE}${path.startsWith('/') ? path : `/${path}`}`
+  if (!query) return url
+
+  const params = new URLSearchParams()
+  for (const [k, v] of Object.entries(query)) {
+    if (v !== undefined && v !== null && v !== '') params.set(k, String(v))
+  }
+  const qs = params.toString()
+  return qs ? `${url}?${qs}` : url
+}
+
+/** Plockar ut ett läsbart felmeddelande ur API:ts `{"error":"..."}`-form. */
+function messageFrom(body: unknown, status: number, statusText: string): string {
+  if (typeof body === 'string' && body.trim()) return body.trim()
+  if (body && typeof body === 'object') {
+    const o = body as Record<string, unknown>
+    for (const key of ['error', 'message', 'detail', 'reason']) {
+      const v = o[key]
+      if (typeof v === 'string' && v.trim()) return v.trim()
+    }
+  }
+  return statusText || `HTTP ${status}`
+}
+
+export async function request<T = unknown>(path: string, options: RequestOptions = {}): Promise<T> {
+  const { method = 'GET', query, body, signal, timeoutMs = DEFAULT_TIMEOUT_MS } = options
+
+  // Kombinerar anroparens signal med en timeout, så en hängande förfrågan
+  // inte låser vyn för alltid.
+  const timeout = AbortSignal.timeout(timeoutMs)
+  const abort = signal ? AbortSignal.any([signal, timeout]) : timeout
+
+  let res: Response
+  try {
+    res = await fetch(buildUrl(path, query), {
+      method,
+      signal: abort,
+      headers: body === undefined ? undefined : { 'content-type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+  } catch (err) {
+    if (signal?.aborted) throw err // anroparen avbröt medvetet
+    const timedOut = err instanceof DOMException && err.name === 'TimeoutError'
+    throw new ApiError(
+      0,
+      timedOut
+        ? `Tog för lång tid (över ${Math.round(timeoutMs / 1000)} s). Svarar servern?`
+        : 'Kunde inte nå servern. Kontrollera nätverket.',
+    )
+  }
+
+  const text = await res.text()
+  let parsed: unknown = text
+  if (text) {
+    try {
+      parsed = JSON.parse(text) as unknown
+    } catch {
+      /* behåll råtexten – felmeddelandet blir ändå läsbart */
+    }
+  }
+
+  if (!res.ok) {
+    throw new ApiError(res.status, messageFrom(parsed, res.status, res.statusText), parsed)
+  }
+
+  return parsed as T
+}
+
+export const http = {
+  get: <T>(path: string, query?: Query, opts?: RequestOptions) =>
+    request<T>(path, { ...opts, method: 'GET', query }),
+  post: <T>(path: string, body?: unknown, opts?: RequestOptions) =>
+    request<T>(path, { ...opts, method: 'POST', body }),
+  patch: <T>(path: string, body?: unknown, opts?: RequestOptions) =>
+    request<T>(path, { ...opts, method: 'PATCH', body }),
+  del: <T>(path: string, opts?: RequestOptions) => request<T>(path, { ...opts, method: 'DELETE' }),
+}

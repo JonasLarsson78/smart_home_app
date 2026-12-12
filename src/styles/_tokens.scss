@@ -1,0 +1,39 @@
+@use 'sass:map';
+
+// Brytpunkter. Appen är mobile-first: basreglerna gäller telefon,
+// och `up()` lägger på det som bara gäller större skärmar.
+$breakpoints: (
+  sm: 480px,
+  md: 768px,
+  lg: 1024px,
+  xl: 1280px,
+);
+
+$sidebar-width: 236px;
+$tabbar-height: 64px;
+$topbar-height: 56px;
+$content-max: 1320px;
+
+$z: (
+  base: 0,
+  sticky: 10,
+  tabbar: 20,
+  topbar: 25,
+  drawer: 30,
+  modal: 40,
+  toast: 50,
+);
+
+@function bp($name) {
+  @if not map.has-key($breakpoints, $name) {
+    @error "Okänd brytpunkt: #{$name}";
+  }
+  @return map.get($breakpoints, $name);
+}
+
+@function z($name) {
+  @if not map.has-key($z, $name) {
+    @error "Okänt z-index: #{$name}";
+  }
+  @return map.get($z, $name);
+}
