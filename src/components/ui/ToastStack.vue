@@ -32,7 +32,9 @@ const icons: Record<string, IconName> = { info: 'bolt', success: 'check', error:
   gap: var(--sp-2);
   /* På mobilen ligger de ovanför tabbaren, på desktop nere till höger. */
   inset-inline: var(--sp-4);
-  inset-block-end: calc($tabbar-height + var(--safe-b) + var(--sp-3));
+  inset-block-end: calc(
+    #{$tabbar-height} + var(--safe-b) + var(--browser-chrome) + var(--sp-3)
+  );
   pointer-events: none;
 
   @include up(lg) {

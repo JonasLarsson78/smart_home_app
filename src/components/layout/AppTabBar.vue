@@ -35,9 +35,10 @@ function isActive(item: (typeof NAV_ITEMS)[number]): boolean {
   inset-block-end: 0;
   z-index: z(tabbar);
   display: flex;
-  block-size: calc($tabbar-height + var(--safe-b));
-  /* Extra höjd för iPhones hemknappsstapel, annars hamnar labels under den. */
-  padding-block-end: var(--safe-b);
+  block-size: calc($tabbar-height + var(--safe-b) + var(--browser-chrome));
+  /* Extra höjd för iPhones hemknappsstapel och för webbläsarens eget
+     verktygsfält, annars hamnar flikarna under dem. */
+  padding-block-end: calc(var(--safe-b) + var(--browser-chrome));
   background: color-mix(in oklab, var(--surface) 88%, transparent);
   backdrop-filter: blur(12px);
   border-top: 1px solid var(--border);

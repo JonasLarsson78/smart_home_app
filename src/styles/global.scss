@@ -81,7 +81,32 @@
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-t: env(safe-area-inset-top, 0px);
 
+  /*
+   * Plats för webbläsarens egen UI längst ner.
+   *
+   * iOS Safari ritar sitt verktygsfält (dela, ladda om, flikar) SVÄVANDE över
+   * sidan, och safe-area-inset-bottom täcker inte det. Utan marginal hamnar
+   * tabbarens sista flikar bakom fältet och går knappt att träffa.
+   *
+   * Installerad på hemskärmen finns inget sådant fält, och då ska marginalen
+   * bort – annars blir det bara dött utrymme.
+   */
+  --browser-chrome: 0px;
+
   color-scheme: dark;
+}
+
+@media (display-mode: browser) {
+  :root {
+    --browser-chrome: 44px;
+  }
+}
+
+/* På desktop finns ingen tabbar att skymma. */
+@media (display-mode: browser) and (min-width: 1024px) {
+  :root {
+    --browser-chrome: 0px;
+  }
 }
 
 :root[data-theme='light'] {

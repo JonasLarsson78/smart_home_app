@@ -94,7 +94,9 @@ const authError = computed(() => devices.authFailed)
 .app__content {
   flex: 1;
   /* Innehållet får aldrig hamna bakom tabbaren. */
-  padding-block-end: calc($tabbar-height + var(--safe-b) + var(--sp-4));
+  padding-block-end: calc(
+    #{$tabbar-height} + var(--safe-b) + var(--browser-chrome) + var(--sp-4)
+  );
 
   @include up(lg) {
     padding-block-end: var(--sp-6);
