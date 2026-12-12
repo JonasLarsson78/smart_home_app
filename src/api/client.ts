@@ -48,10 +48,24 @@ interface RequestOptions {
   body?: unknown
   signal?: AbortSignal
   timeoutMs?: number
+  /** Annat prefix än /api/v1, t.ex. '/api' för auth-endpointerna. */
+  base?: string
 }
 
-function buildUrl(path: string, query?: Query): string {
-  const url = `${BASE}${path.startsWith('/') ? path : `/${path}`}`
+/**
+ * Anropas när servern svarar 401.
+ *
+ * Klienten känner inte till auth-storen – den skulle ge ett cirkulärt
+ * beroende – så vyn registrerar i stället en callback vid uppstart.
+ */
+let onUnauthorized: (() => void) | null = null
+
+export function setUnauthorizedHandler(fn: (() => void) | null): void {
+  onUnauthorized = fn
+}
+
+function buildUrl(path: string, query?: Query, base = BASE): string {
+  const url = `${base}${path.startsWith('/') ? path : `/${path}`}`
   if (!query) return url
 
   const params = new URLSearchParams()
@@ -76,7 +90,7 @@ function messageFrom(body: unknown, status: number, statusText: string): string 
 }
 
 export async function request<T = unknown>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { method = 'GET', query, body, signal, timeoutMs = DEFAULT_TIMEOUT_MS } = options
+  const { method = 'GET', query, body, signal, timeoutMs = DEFAULT_TIMEOUT_MS, base } = options
 
   // Kombinerar anroparens signal med en timeout, så en hängande förfrågan
   // inte låser vyn för alltid.
@@ -85,9 +99,12 @@ export async function request<T = unknown>(path: string, options: RequestOptions
 
   let res: Response
   try {
-    res = await fetch(buildUrl(path, query), {
+    res = await fetch(buildUrl(path, query, base), {
       method,
       signal: abort,
+      // Sessionscookien måste följa med; same-origin är redan standard men
+      // står här uttryckligen eftersom hela auth-modellen hänger på den.
+      credentials: 'same-origin',
       headers: body === undefined ? undefined : { 'content-type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
     })
@@ -113,6 +130,9 @@ export async function request<T = unknown>(path: string, options: RequestOptions
   }
 
   if (!res.ok) {
+    // En utgången session ska slå igenom i hela appen, inte bara i den vy
+    // som råkade göra anropet.
+    if (res.status === 401) onUnauthorized?.()
     throw new ApiError(res.status, messageFrom(parsed, res.status, res.statusText), parsed)
   }
 

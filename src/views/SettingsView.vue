@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { useRouter } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
 import { useDevicesStore } from '@/stores/devices'
 import { useSensorsStore } from '@/stores/sensors'
 import { dateTime } from '@/utils/format'
@@ -7,11 +9,18 @@ import ThemeToggle from '@/components/layout/ThemeToggle.vue'
 import AppButton from '@/components/ui/AppButton.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
 
+const router = useRouter()
+const auth = useAuthStore()
 const devices = useDevicesStore()
 const sensors = useSensorsStore()
 
+async function logOut() {
+  await auth.logout()
+  await router.replace({ name: 'login' })
+}
+
 const status = computed(() => {
-  if (devices.authFailed) return { tone: 'bad', text: 'Token avvisades (401)' }
+  if (devices.authFailed) return { tone: 'bad', text: 'Behörighet nekad' }
   if (devices.error) return { tone: 'bad', text: devices.error }
   if (devices.loaded) return { tone: 'ok', text: 'Ansluten' }
   return { tone: 'neutral', text: 'Ansluter…' }
@@ -23,6 +32,20 @@ const status = computed(() => {
     <header class="head">
       <h1 class="head__title">Inställningar</h1>
     </header>
+
+    <section class="card">
+      <h2 class="card__title">Konto</h2>
+      <div class="row">
+        <div class="row__text">
+          <strong>{{ auth.user?.name ?? 'Inloggad' }}</strong>
+          <small>
+            Sessionen ligger i en cookie som appens JavaScript inte kommer åt.
+            Utan inloggning svarar API:t 401.
+          </small>
+        </div>
+        <AppButton :loading="auth.busy" @click="logOut">Logga ut</AppButton>
+      </div>
+    </section>
 
     <section class="card">
       <h2 class="card__title">Utseende</h2>
@@ -97,9 +120,9 @@ const status = computed(() => {
         <AppIcon name="alert" :size="16" />
         <span>
           Appen anropar <code>/api/v1</code> på sin egen adress. En proxy på
-          serversidan lägger på API-token och hanterar det självsignerade
-          certifikatet, så token aldrig skickas till webbläsaren. Byt token i
-          <code>.env.local</code> och starta om dev-servern.
+          serversidan lägger på din sessions-token och hanterar API:ts
+          självsignerade certifikat. Token når aldrig webbläsarens JavaScript,
+          och utan inloggning svarar proxyn <code>401</code>.
         </span>
       </p>
     </section>

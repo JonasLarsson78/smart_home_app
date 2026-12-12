@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /** Navigation för desktop. Döljs under lg, där tabbaren tar över. */
 import { computed } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
 import { useDevicesStore } from '@/stores/devices'
 import { watt as fmtWatt } from '@/utils/format'
 import AppIcon from '../ui/AppIcon.vue'
@@ -9,7 +10,14 @@ import ThemeToggle from './ThemeToggle.vue'
 import { NAV_ITEMS } from './navItems'
 
 const route = useRoute()
+const router = useRouter()
+const auth = useAuthStore()
 const devices = useDevicesStore()
+
+async function logOut() {
+  await auth.logout()
+  await router.replace({ name: 'login' })
+}
 
 function isActive(item: (typeof NAV_ITEMS)[number]): boolean {
   const name = String(route.name ?? '')
@@ -53,7 +61,19 @@ const summary = computed(() => {
         <span class="num">{{ fmtWatt(devices.totalWatt) }}</span>
         <span class="sb__watt-label">just nu</span>
       </p>
-      <ThemeToggle />
+      <div class="sb__account">
+        <ThemeToggle />
+        <button
+          type="button"
+          class="sb__logout"
+          :title="`Logga ut${auth.user?.name ? ' (' + auth.user.name + ')' : ''}`"
+          :disabled="auth.busy"
+          @click="logOut"
+        >
+          <AppIcon name="power" :size="15" />
+          <span class="sr-only">Logga ut</span>
+        </button>
+      </div>
     </div>
   </aside>
 </template>
@@ -181,6 +201,32 @@ const summary = computed(() => {
 
   svg {
     color: var(--on);
+  }
+}
+
+.sb__account {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.sb__logout {
+  @include focus-ring;
+  @include tap-target(34px);
+
+  display: grid;
+  place-items: center;
+  color: var(--text-faint);
+  border-radius: var(--r-sm);
+
+  &:hover:not(:disabled) {
+    color: var(--danger);
+    background: var(--danger-soft);
+  }
+
+  &:disabled {
+    opacity: 0.5;
   }
 }
 
