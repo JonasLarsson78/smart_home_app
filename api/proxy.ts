@@ -11,14 +11,18 @@
  *     en egen undici-Agent – inte globalt med NODE_TLS_REJECT_UNAUTHORIZED,
  *     som skulle gälla varenda utgående anrop i funktionen.
  *
- * Node.js-runtime (standard på Fluid Compute) behövs för den egna TLS-agenten.
+ * SIGNATUR: Vercel anropar `/api`-filer i ett icke-ramverksprojekt med Nodes
+ * `IncomingMessage`/`ServerResponse`, inte med Web-API:ts `Request`/`Response`.
+ * Ett `Request` har `headers.forEach`; det här objektet har `headers` som ett
+ * vanligt objekt, och `url` som en RELATIV sträng ("/api/v1/plugs?x=1").
  *
- * ROUTING: zero-config-katalogen /api stöder INTE catch-all i filnamnet.
- * `api/[...path].ts` tolkades som ett enda segment bokstavligen döpt
- * "...path", så /api/v1/plugs gav 404. Därför pekar en rewrite i vercel.json
- * hit och skickar med den ursprungliga sökvägen i `__path`.
+ * ROUTING: zero-config-katalogen `/api` stöder inte catch-all i filnamnet.
+ * `api/[...path].ts` tolkades som ETT segment bokstavligen döpt "...path", så
+ * /api/v1/plugs gav 404. Därför pekar en rewrite i vercel.json hit och skickar
+ * med den ursprungliga sökvägen i `__path`.
  */
 
+import type { IncomingMessage, ServerResponse } from 'node:http'
 import { Agent, fetch as undiciFetch } from 'undici'
 
 const API_URL = process.env.SMART_HOME_API_URL ?? ''
@@ -35,9 +39,7 @@ const PATH_PARAM = '__path'
  * Agenten återanvänds mellan anrop – Fluid Compute håller instansen vid liv,
  * så anslutningar och TLS-handskakningar slipper göras om varje gång.
  */
-const agent = INSECURE_TLS
-  ? new Agent({ connect: { rejectUnauthorized: false } })
-  : undefined
+const agent = INSECURE_TLS ? new Agent({ connect: { rejectUnauthorized: false } }) : undefined
 
 /** Headers som inte får skickas vidare: hopp-specifika eller satta av oss. */
 const STRIP_REQUEST = new Set([
@@ -49,8 +51,15 @@ const STRIP_REQUEST = new Set([
   'proxy-authorization',
   'proxy-connection',
   'authorization', // sätts av proxyn, aldrig av klienten
-  'cookie', // API:t använder bearer-token, så cookies har inget att göra där
+  'cookie', // API:t använder bearer-token, så cookies har inget där att göra
   'content-length', // undici räknar om den
+  // Vercels egna vidarebefordringsheaders hör inte hemma hos uppströmsservern.
+  'x-vercel-id',
+  'x-vercel-deployment-url',
+  'x-vercel-forwarded-for',
+  'x-forwarded-host',
+  'x-forwarded-proto',
+  'x-forwarded-for',
 ])
 
 const STRIP_RESPONSE = new Set([
@@ -60,6 +69,13 @@ const STRIP_RESPONSE = new Set([
   'content-encoding', // undici har redan packat upp kroppen
   'content-length',
 ])
+
+function sendJson(res: ServerResponse, status: number, body: unknown): void {
+  res.statusCode = status
+  res.setHeader('content-type', 'application/json; charset=utf-8')
+  res.setHeader('cache-control', 'no-store')
+  res.end(JSON.stringify(body))
+}
 
 /**
  * Normaliserar sökvägen och stoppar katalogtraversering.
@@ -86,25 +102,39 @@ function safeSuffix(raw: string): string | null {
   return parts.length ? `/${parts.join('/')}` : ''
 }
 
-function json(status: number, body: unknown): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
-  })
+/**
+ * Läser kroppen.
+ *
+ * Vercel tolkar JSON-kroppar åt en och lägger resultatet på `req.body`; då är
+ * strömmen redan förbrukad och måste serialiseras tillbaka. Är den inte tolkad
+ * läses strömmen som den är.
+ */
+async function readBody(req: IncomingMessage): Promise<Buffer | undefined> {
+  if (req.method === 'GET' || req.method === 'HEAD') return undefined
+
+  const parsed = (req as IncomingMessage & { body?: unknown }).body
+  if (parsed !== undefined && parsed !== null) {
+    if (Buffer.isBuffer(parsed)) return parsed
+    if (typeof parsed === 'string') return Buffer.from(parsed)
+    return Buffer.from(JSON.stringify(parsed))
+  }
+
+  const chunks: Buffer[] = []
+  for await (const chunk of req) chunks.push(chunk as Buffer)
+  return chunks.length ? Buffer.concat(chunks) : undefined
 }
 
-export default async function handler(request: Request): Promise<Response> {
+export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
   if (!API_URL || !API_TOKEN) {
-    // Tydligt konfigurationsfel istället för ett förvirrande 401 från API:t.
-    return json(500, {
+    // Tydligt konfigurationsfel i stället för ett förvirrande 401 från API:t.
+    return sendJson(res, 500, {
       error:
         'Proxyn är inte konfigurerad. Sätt SMART_HOME_API_URL och SMART_HOME_API_TOKEN i Vercels miljövariabler.',
     })
   }
 
-  // `request.url` är RELATIV på Vercels Node-runtime ("/api/v1/plugs?x=1"),
-  // till skillnad från i webbläsaren. Utan bas kastar URL() "Invalid URL".
-  const incoming = new URL(request.url, 'http://proxy.invalid')
+  // `req.url` är relativ, så URL() behöver en bas för att kunna parsa den.
+  const incoming = new URL(req.url ?? '/', 'http://proxy.invalid')
 
   // Efter rewriten ligger den riktiga sökvägen i query-parametern; utan
   // rewrite (t.ex. vid lokal körning) läses den ur pathname i stället.
@@ -118,49 +148,51 @@ export default async function handler(request: Request): Promise<Response> {
         ? incoming.pathname.slice(CLIENT_PREFIX.length)
         : null
 
-  if (rawSuffix === null) return json(404, { error: 'Okänd sökväg.' })
+  if (rawSuffix === null) return sendJson(res, 404, { error: 'Okänd sökväg.' })
 
   const suffix = safeSuffix(rawSuffix)
-  if (suffix === null) return json(400, { error: 'Ogiltig sökväg.' })
+  if (suffix === null) return sendJson(res, 400, { error: 'Ogiltig sökväg.' })
 
   // API_URL innehåller redan /api/v1, så bara resten av sökvägen läggs på.
   const target = `${API_URL.replace(/\/$/, '')}${suffix}${incoming.search}`
 
-  // Vanliga objekt, inte Headers-instanser: undicis fetch-typer och DOM:s
-  // Headers/ReadableStream är inte utbytbara, och svaren här är små
-  // JSON-dokument som inte vinner något på att strömmas.
+  // Vanliga objekt, inte Headers: undicis fetch-typer och Nodes egna är inte
+  // utbytbara, och svaren här är små JSON-dokument som inget vinner på att
+  // strömmas.
   const headers: Record<string, string> = {}
-  request.headers.forEach((value, key) => {
-    if (!STRIP_REQUEST.has(key.toLowerCase())) headers[key] = value
-  })
+  for (const [key, value] of Object.entries(req.headers)) {
+    if (value === undefined) continue
+    if (STRIP_REQUEST.has(key.toLowerCase())) continue
+    headers[key] = Array.isArray(value) ? value.join(', ') : value
+  }
   headers.authorization = `Bearer ${API_TOKEN}`
-
-  const hasBody = request.method !== 'GET' && request.method !== 'HEAD'
 
   try {
     const upstream = await undiciFetch(target, {
-      method: request.method,
+      method: req.method ?? 'GET',
       headers,
-      body: hasBody ? await request.arrayBuffer() : undefined,
+      body: await readBody(req),
       dispatcher: agent,
       redirect: 'manual',
     })
 
-    const out: Record<string, string> = {}
+    res.statusCode = upstream.status
     upstream.headers.forEach((value, key) => {
-      if (!STRIP_RESPONSE.has(key.toLowerCase())) out[key] = value
+      if (!STRIP_RESPONSE.has(key.toLowerCase())) res.setHeader(key, value)
     })
     // Uttagens läge ändras hela tiden; ett cachat svar skulle visa fel läge.
-    out['cache-control'] = 'no-store'
-
-    const body = await upstream.arrayBuffer()
+    res.setHeader('cache-control', 'no-store')
 
     // 204/304 får inte ha någon kropp.
-    const empty = upstream.status === 204 || upstream.status === 304
-    return new Response(empty ? null : body, { status: upstream.status, headers: out })
+    if (upstream.status === 204 || upstream.status === 304) {
+      res.end()
+      return
+    }
+
+    res.end(Buffer.from(await upstream.arrayBuffer()))
   } catch (err) {
-    // Hemservern kan ligga bakom en hemmarouter som inte alltid är nåbar.
+    // Hemservern kan ligga bakom en router som inte alltid är nåbar.
     const message = err instanceof Error ? err.message : 'okänt fel'
-    return json(502, { error: `Nådde inte smart-home-API:t: ${message}` })
+    sendJson(res, 502, { error: `Nådde inte smart-home-API:t: ${message}` })
   }
 }
