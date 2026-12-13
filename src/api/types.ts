@@ -52,6 +52,56 @@ export interface IrDevice {
   deviceId: string | null
 }
 
+/**
+ * En Govee-lampa.
+ *
+ * Till skillnad från IR har lampor ett KÄNT läge, så de visas med en riktig
+ * växlare. Kunde läget inte läsas är on/brightness/color/kelvin alla `null`
+ * och `error` förklarar varför.
+ */
+export interface Light {
+  id: number
+  name: string
+  /** Modellbeteckning, t.ex. "H6099". Visas diskret. */
+  sku: string | null
+  online: Tri
+  on: Tri
+  /** 1–100 %. */
+  brightness: number | null
+  /** "#rrggbb" när lampan lyser i färg, annars null. */
+  color: string | null
+  /** 2000–9000 K när lampan lyser vitt, annars null. Aldrig satt ihop med color. */
+  kelvin: number | null
+  error: string | null
+}
+
+/**
+ * En lampa som medlem i en grupp.
+ *
+ * `brightness`/`color`/`kelvin` sätts när gruppen slås på. Är de null behåller
+ * lampan sin egen inställning – det används t.ex. för TV-listen, som följer
+ * TV-bilden via sin kamera.
+ */
+export interface GroupLightMember {
+  id: number
+  name: string
+  brightness: number | null
+  color: string | null
+  kelvin: number | null
+  /** Bara satt i `GET /groups/{gid}`; listan läser inte lampornas läge. */
+  on: Tri
+  error: string | null
+}
+
+/** Resultatet för en lampa efter att gruppen styrts. */
+export interface GroupLightOutcome {
+  id: number
+  name: string
+  ok: boolean
+  on: Tri
+  error: string | null
+}
+
 /** En IR-apparat som medlem i en grupp, med knapparna som trycks. */
 export interface GroupIrMember {
   id: number
@@ -76,6 +126,7 @@ export interface GroupActionResult {
   ok: number
   failed: number
   ir: GroupIrOutcome[]
+  lights: GroupLightOutcome[]
 }
 
 /** Svaret från ett IR-kommando. */
@@ -118,6 +169,8 @@ export interface Group {
   plugCount: number
   /** Alltid en lista, ofta tom. */
   ir: GroupIrMember[]
+  /** Alltid en lista, ofta tom. */
+  lights: GroupLightMember[]
 }
 
 export interface Schedule {
@@ -214,6 +267,15 @@ export interface GroupIrInput {
   off?: string[]
 }
 
+/**
+ * Lampa i en payload. Bara ett id = lampan tänds och släcks med gruppen.
+ * Med värden sätts de när gruppen slås på.
+ */
+export type GroupLightInput =
+  | number
+  | string
+  | { id: number | string; brightness?: number; color?: string; kelvin?: number }
+
 export interface GroupCreate {
   name: string
   plugs: Array<number | string>
@@ -221,6 +283,7 @@ export interface GroupCreate {
   icon_color?: string
   alexa_name?: string
   ir?: GroupIrInput[]
+  lights?: GroupLightInput[]
 }
 
 export interface GroupPatch {
@@ -233,4 +296,24 @@ export interface GroupPatch {
   alexa_name?: string
   /** ERSÄTTER hela IR-listan. Utelämnad ändrar ingenting. */
   ir?: GroupIrInput[]
+  /** ERSÄTTER hela lamplistan. `[]` tar bort alla. Utelämnad ändrar inget. */
+  lights?: GroupLightInput[]
+}
+
+/** Fälten `POST /lights/{id}/set` tar emot. color och kelvin är ömsesidigt uteslutande. */
+export interface LightSet {
+  on?: boolean
+  /** 1–100. */
+  brightness?: number
+  /** "#rrggbb". */
+  color?: string
+  /** 2000–9000. */
+  kelvin?: number
+}
+
+/** Svaret från `POST /lights/sync`. */
+export interface LightSyncResult {
+  lights: number
+  added: string[]
+  renamed: string[]
 }

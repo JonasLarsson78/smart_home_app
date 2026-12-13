@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { ApiError, type GroupIrMember } from '@/api'
+import { ApiError, type GroupIrMember, type GroupLightInput, type GroupLightMember } from '@/api'
 import { useDevicesStore } from '@/stores/devices'
 import { useToastStore } from '@/stores/toasts'
 import GroupCard from '@/components/GroupCard.vue'
@@ -10,6 +10,20 @@ import EmptyState from '@/components/ui/EmptyState.vue'
 
 const devices = useDevicesStore()
 const toasts = useToastStore()
+
+/**
+ * Bara värden som faktiskt är satta skickas med. Utelämnade fält betyder
+ * att lampan behåller sin egen inställning.
+ */
+function toLightInput(m: GroupLightMember): GroupLightInput {
+  if (m.brightness === null && m.color === null && m.kelvin === null) return m.id
+  return {
+    id: m.id,
+    ...(m.brightness !== null ? { brightness: m.brightness } : {}),
+    ...(m.color !== null ? { color: m.color } : {}),
+    ...(m.kelvin !== null ? { kelvin: m.kelvin } : {}),
+  }
+}
 
 const formOpen = ref(false)
 const saving = ref(false)
@@ -22,6 +36,7 @@ async function create(payload: {
   color: string
   alexaName: string
   ir: GroupIrMember[]
+  lights: GroupLightMember[]
 }) {
   saving.value = true
   formError.value = null
@@ -31,6 +46,7 @@ async function create(payload: {
       color: payload.color,
       alexaName: payload.alexaName,
       ir: payload.ir.map((m) => ({ id: m.id, on: m.on, off: m.off })),
+      lights: payload.lights.map(toLightInput),
     })
     formOpen.value = false
     toasts.success(`Gruppen "${payload.name}" skapades.`)

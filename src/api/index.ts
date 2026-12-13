@@ -7,6 +7,8 @@ import {
   toHistoryEvent,
   toIrDevice,
   toIrSendResult,
+  toLight,
+  toLightSyncResult,
   toList,
   toPlug,
   toPlugDayStats,
@@ -26,6 +28,9 @@ import type {
   HistoryEvent,
   IrDevice,
   IrSendResult,
+  Light,
+  LightSet,
+  LightSyncResult,
   Plug,
   PlugDayStats,
   PlugPatch,
@@ -203,6 +208,45 @@ export const ir = {
     toIrSendResult(await http.post(`/ir/${seg(id)}/command`, { code: 'direction', value })),
 }
 
+/* --------------------------------------------------------------- lampor   */
+
+/**
+ * Govee-lampor.
+ *
+ * Till skillnad från IR har lampor ett KÄNT läge, så de visas med växlare.
+ *
+ * POLLA INTE oftare än var tionde sekund: Govee tillåter ~10 000 anrop per
+ * dygn, och API:t cachar läget i 10 sekunder ändå. Appens
+ * bakgrundsuppdatering går var 30:e sekund.
+ */
+export const lights = {
+  list: async (opts?: ReadOptions): Promise<Light[]> =>
+    toList(await http.get('/lights', undefined, opts), toLight, 'lights'),
+
+  get: async (id: Id, opts?: ReadOptions): Promise<Light> =>
+    toLight(unwrap(await http.get(`/lights/${seg(id)}`, undefined, opts), 'light')),
+
+  /** 409 om namnet redan används. */
+  rename: async (id: Id, name: string): Promise<Light> =>
+    toLight(unwrap(await http.patch(`/lights/${seg(id)}`, { name }), 'light')),
+
+  power: async (id: Id, action: PowerAction): Promise<void> => {
+    await http.post(`/lights/${seg(id)}/${action}`)
+  },
+
+  /**
+   * Sätter läge. `color` och `kelvin` får inte skickas tillsammans – det ger
+   * 400. Läs om lampan efteråt för att visa det nya läget.
+   */
+  set: async (id: Id, body: LightSet): Promise<void> => {
+    await http.post(`/lights/${seg(id)}/set`, body)
+  },
+
+  /** Hämtar nya lampor från Govee nu, i stället för att vänta på nästa svep. */
+  sync: async (): Promise<LightSyncResult> =>
+    toLightSyncResult(await http.post('/lights/sync', undefined, { timeoutMs: 60_000 })),
+}
+
 /* -------------------------------------------------------------- sensorer  */
 
 export const sensors = {
@@ -251,4 +295,4 @@ export const timers = {
   },
 }
 
-export const api = { plugs, groups, sensors, ir, schedules, timers }
+export const api = { plugs, groups, sensors, ir, lights, schedules, timers }

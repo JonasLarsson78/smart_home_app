@@ -5,6 +5,8 @@ import {
   ApiError,
   api,
   type GroupIrMember,
+  type GroupLightInput,
+  type GroupLightMember,
   type Plug,
   type ScheduleCreate,
   type TimerCreate,
@@ -15,6 +17,7 @@ import { useToastStore } from '@/stores/toasts'
 import { groupColorStyle } from '@/utils/groupColors'
 import { describeGroupAction, isIrOnly } from '@/utils/groupAction'
 import { categoryInfo, keyLabel } from '@/utils/irKeys'
+import { kelvinToHex } from '@/utils/lightColor'
 import { useIrStore } from '@/stores/ir'
 import GroupForm from '@/components/GroupForm.vue'
 import GroupIcon from '@/components/GroupIcon.vue'
@@ -103,6 +106,22 @@ function keysText(keys: string[]): string {
   return keys.length ? keys.map(keyLabel).join(' → ') : 'Inget'
 }
 
+/** Vad gruppen ställer in på lampan vid påslag. */
+function lightSetting(m: { brightness: number | null; color: string | null; kelvin: number | null }) {
+  const parts: string[] = []
+  if (m.brightness !== null) parts.push(`${m.brightness} %`)
+  if (m.color) parts.push(m.color)
+  else if (m.kelvin !== null) parts.push(`${m.kelvin} K`)
+  return parts.length ? parts.join(' · ') : 'Behåller sin inställning'
+}
+
+/** Pricken visar vad gruppen sätter, inte vad lampan lyser med just nu. */
+function lightDot(m: { color: string | null; kelvin: number | null }): string | null {
+  if (m.color) return m.color
+  if (m.kelvin !== null) return kelvinToHex(m.kelvin)
+  return null
+}
+
 async function power(action: 'on' | 'off' | 'toggle') {
   const result = await devices.setGroupPower(gid.value, action)
   const feedback = describeGroupAction(result, group.value?.name ?? 'Gruppen', action)
@@ -138,6 +157,17 @@ async function createTimer(body: TimerCreate) {
   }
 }
 
+/** Utelämnade värden = lampan behåller sin egen inställning. */
+function toLightInput(m: GroupLightMember): GroupLightInput {
+  if (m.brightness === null && m.color === null && m.kelvin === null) return m.id
+  return {
+    id: m.id,
+    ...(m.brightness !== null ? { brightness: m.brightness } : {}),
+    ...(m.color !== null ? { color: m.color } : {}),
+    ...(m.kelvin !== null ? { kelvin: m.kelvin } : {}),
+  }
+}
+
 async function saveEdits(payload: {
   name: string
   plugs: number[]
@@ -145,6 +175,7 @@ async function saveEdits(payload: {
   color: string
   alexaName: string
   ir: GroupIrMember[]
+  lights: GroupLightMember[]
 }) {
   saving.value = true
   formError.value = null
@@ -157,6 +188,7 @@ async function saveEdits(payload: {
       icon_color: payload.color,
       alexa_name: payload.alexaName,
       ir: payload.ir.map((m) => ({ id: m.id, on: m.on, off: m.off })),
+      lights: payload.lights.map(toLightInput),
     })
     editOpen.value = false
     toasts.success('Gruppen uppdaterades.')
@@ -209,6 +241,13 @@ async function remove() {
               {{ group.ir.length }}
               {{ group.ir.length === 1 ? 'IR-apparat' : 'IR-apparater' }}
             </template>
+            <template v-if="group.lights.length">
+              <span v-if="group.plugCount || members.length || group.ir.length" aria-hidden="true">
+                ·
+              </span>
+              {{ group.lights.length }}
+              {{ group.lights.length === 1 ? 'lampa' : 'lampor' }}
+            </template>
           </p>
         </div>
 
@@ -218,7 +257,7 @@ async function remove() {
           :state="group.on"
           :name="group.name"
           :busy="busy"
-          :disabled="!group.plugCount && !group.ir.length"
+          :disabled="!group.plugCount && !group.ir.length && !group.lights.length"
           @toggle="power('toggle')"
         />
       </header>
@@ -226,14 +265,14 @@ async function remove() {
       <div class="gh__buttons">
         <AppButton
           icon="power"
-          :disabled="busy || (!group.plugCount && !group.ir.length)"
+          :disabled="busy || (!group.plugCount && !group.ir.length && !group.lights.length)"
           @click="power('on')"
         >
           {{ irOnly ? 'Starta' : 'Slå på alla' }}
         </AppButton>
         <AppButton
           icon="power"
-          :disabled="busy || (!group.plugCount && !group.ir.length)"
+          :disabled="busy || (!group.plugCount && !group.ir.length && !group.lights.length)"
           @click="power('off')"
         >
           {{ irOnly ? 'Stäng av' : 'Stäng av alla' }}
@@ -241,6 +280,35 @@ async function remove() {
         <AppButton icon="pencil" @click="editOpen = true">Ändra</AppButton>
         <AppButton icon="trash" variant="danger" @click="remove">Ta bort</AppButton>
       </div>
+
+      <section v-if="group.lights.length" class="section">
+        <header class="section__head"><h2>Lampor</h2></header>
+        <p class="section__note">
+          Lamporna tänds när gruppen slås på och släcks när den slås av.
+        </p>
+
+        <ul class="irlist">
+          <li v-for="m in group.lights" :key="m.id" class="irlist__item">
+            <span
+              class="lightdot"
+              :class="{ 'lightdot--none': !lightDot(m) }"
+              :style="lightDot(m) ? { background: lightDot(m)! } : undefined"
+              aria-hidden="true"
+            />
+
+            <span class="irlist__text">
+              <strong>{{ m.name }}</strong>
+              <span class="irlist__keys">
+                <span><em>Vid på:</em> {{ lightSetting(m) }}</span>
+                <span v-if="m.on !== null">
+                  <em>Nu:</em> {{ m.on ? 'Tänd' : 'Släckt' }}
+                </span>
+                <span v-if="m.error" class="lightdot__err">{{ m.error }}</span>
+              </span>
+            </span>
+          </li>
+        </ul>
+      </section>
 
       <section v-if="group.ir.length" class="section">
         <header class="section__head"><h2>IR-apparater</h2></header>
@@ -284,7 +352,7 @@ async function remove() {
       </section>
 
       <EmptyState
-        v-if="!group.plugCount && !members.length && !group.ir.length"
+        v-if="!group.plugCount && !members.length && !group.ir.length && !group.lights.length"
         icon="layers"
         title="Tom grupp"
         hint="Lägg till uttag eller IR-apparater för att kunna styra dem tillsammans."
@@ -465,6 +533,23 @@ async function remove() {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--r-md);
+}
+
+.lightdot {
+  flex: none;
+  inline-size: 34px;
+  block-size: 34px;
+  border-radius: var(--r-full);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.2);
+}
+
+.lightdot--none {
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+.lightdot__err {
+  color: var(--status-warning);
 }
 
 .irlist__icon {

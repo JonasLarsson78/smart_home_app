@@ -48,6 +48,20 @@ const status = computed(() => {
     </section>
 
     <section class="card">
+      <h2 class="card__title">Lampor</h2>
+      <div class="row">
+        <div class="row__text">
+          <strong>Govee-lampor</strong>
+          <small>
+            Tänd, släck, ljusstyrka och färg. Lamporna läggs till i
+            Govee-appen och hämtas automatiskt var tionde minut.
+          </small>
+        </div>
+        <AppButton icon="lamp" @click="router.push({ name: 'lights' })">Öppna</AppButton>
+      </div>
+    </section>
+
+    <section class="card">
       <h2 class="card__title">TV &amp; IR</h2>
       <div class="row">
         <div class="row__text">

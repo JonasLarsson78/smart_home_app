@@ -1,8 +1,9 @@
 <script setup lang="ts">
 /** Skapa eller ändra en grupp. Medlemslistan ERSÄTTS vid PATCH. */
 import { computed, ref, watch } from 'vue'
-import type { Group, GroupIrMember, Plug } from '@/api'
+import type { Group, GroupIrMember, GroupLightMember, Plug } from '@/api'
 import { useIrStore } from '@/stores/ir'
+import { useLightsStore } from '@/stores/lights'
 import { deriveGroupIcon, groupIconSpec } from '@/utils/groupIcons'
 import AppButton from './ui/AppButton.vue'
 import AppSheet from './ui/AppSheet.vue'
@@ -10,6 +11,7 @@ import FormField from './ui/FormField.vue'
 import GroupColorPicker from './GroupColorPicker.vue'
 import GroupIconPicker from './GroupIconPicker.vue'
 import IrGroupEditor from './ir/IrGroupEditor.vue'
+import LightGroupEditor from './lights/LightGroupEditor.vue'
 
 const props = defineProps<{
   open: boolean
@@ -36,6 +38,7 @@ const emit = defineEmits<{
       color: string
       alexaName: string
       ir: GroupIrMember[]
+      lights: GroupLightMember[]
     },
   ]
 }>()
@@ -48,8 +51,10 @@ const icon = ref('')
 const color = ref('')
 const alexaName = ref('')
 const irMembers = ref<GroupIrMember[]>([])
+const lightMembers = ref<GroupLightMember[]>([])
 
 const ir = useIrStore()
+const lights = useLightsStore()
 /** Så länge ingen valt för hand följer ikonen namnet man skriver. */
 const iconPickedByHand = ref(false)
 
@@ -69,8 +74,11 @@ watch(
     // Kopieras djupt: redigeringen får inte ändra storens grupp direkt.
     irMembers.value = (props.group?.ir ?? []).map((m) => ({ ...m, on: [...m.on], off: [...m.off] }))
 
-    // IR-apparaterna behövs för att kunna välja bland dem.
+    lightMembers.value = (props.group?.lights ?? []).map((m) => ({ ...m }))
+
+    // Apparaterna behövs för att kunna välja bland dem.
     if (!ir.loaded && !ir.loading) void ir.load(true)
+    if (!lights.loaded && !lights.loading) void lights.load(true)
   },
 )
 
@@ -112,9 +120,9 @@ function submit() {
     error.value = 'Gruppen behöver ett namn.'
     return
   }
-  // En grupp får bestå av enbart IR-apparater, så uttag är inte ett krav.
-  if (!selected.value.length && !irMembers.value.length) {
-    error.value = 'Välj minst ett uttag eller en IR-apparat.'
+  // En grupp får bestå av enbart IR-apparater eller lampor.
+  if (!selected.value.length && !irMembers.value.length && !lightMembers.value.length) {
+    error.value = 'Välj minst ett uttag, en IR-apparat eller en lampa.'
     return
   }
   error.value = null
@@ -126,6 +134,7 @@ function submit() {
     // Tom sträng skickas med: så tas ett befintligt Alexa-namn bort.
     alexaName: alexaName.value.trim(),
     ir: irMembers.value,
+    lights: lightMembers.value,
   })
 }
 </script>
@@ -150,6 +159,13 @@ function submit() {
         "
       >
         <GroupIconPicker :model-value="icon" @update:model-value="pickIcon" />
+      </FormField>
+
+      <FormField
+        label="Lampor"
+        hint="Lampan tänds och släcks med gruppen. Med Ställ in sätts även ljusstyrka och färg vid påslag."
+      >
+        <LightGroupEditor v-model="lightMembers" />
       </FormField>
 
       <FormField

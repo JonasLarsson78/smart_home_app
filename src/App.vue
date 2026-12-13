@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import { usePolling } from '@/composables/usePolling'
 import { useAuthStore } from '@/stores/auth'
 import { useDevicesStore } from '@/stores/devices'
+import { useLightsStore } from '@/stores/lights'
 import { useSensorsStore } from '@/stores/sensors'
 import AppSidebar from '@/components/layout/AppSidebar.vue'
 import AppTabBar from '@/components/layout/AppTabBar.vue'
@@ -14,6 +15,7 @@ import AppIcon from '@/components/ui/AppIcon.vue'
 const route = useRoute()
 const auth = useAuthStore()
 const devices = useDevicesStore()
+const lights = useLightsStore()
 const sensors = useSensorsStore()
 
 /** Inloggningsvyn ritar sitt eget skal – ingen sidomeny, ingen tabbar. */
@@ -22,7 +24,8 @@ const chrome = computed(() => !route.meta.public)
 async function refreshAll(silent = true) {
   // Utan session svarar proxyn 401; att fråga ändå ger bara brus.
   if (!auth.isLoggedIn) return
-  await Promise.all([devices.load(silent), sensors.load(silent)])
+  // Lampstoren har en egen spärr på 10 sekunder – Govee har en dygnskvot.
+  await Promise.all([devices.load(silent), sensors.load(silent), lights.load(true)])
 }
 
 // Hämtar så fort sessionen finns – och igen efter en ny inloggning.

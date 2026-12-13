@@ -12,8 +12,12 @@ import type {
   GroupActionResult,
   GroupIrMember,
   GroupIrOutcome,
+  GroupLightMember,
+  GroupLightOutcome,
   IrDevice,
   IrSendResult,
+  Light,
+  LightSyncResult,
   HistoryEvent,
   MetricStats,
   Plug,
@@ -143,6 +147,7 @@ export function toGroup(raw: unknown): Group {
   const alexa = str(pick(o, 'alexa_name'))?.trim()
 
   const rawIr = pick(o, 'ir')
+  const rawLights = pick(o, 'lights')
 
   return {
     id: id(o, 'group_id'),
@@ -154,6 +159,68 @@ export function toGroup(raw: unknown): Group {
     plugs,
     plugCount: num(pick(o, 'plug_count')) ?? plugs.length,
     ir: Array.isArray(rawIr) ? rawIr.map(toGroupIrMember) : [],
+    lights: Array.isArray(rawLights) ? rawLights.map(toGroupLightMember) : [],
+  }
+}
+
+/** "#rrggbb" i gemener, eller null. Allt annat kastas hellre än visas fel. */
+function hexColor(v: unknown): string | null {
+  const raw = str(v)?.trim().toLowerCase()
+  if (!raw) return null
+  const short = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/.exec(raw)
+  if (short) return `#${short[1]}${short[1]}${short[2]}${short[2]}${short[3]}${short[3]}`
+  return /^#[0-9a-f]{6}$/.test(raw) ? raw : null
+}
+
+export function toLight(raw: unknown): Light {
+  const o = isRecord(raw) ? raw : {}
+  return {
+    id: id(o, 'light_id'),
+    name: str(pick(o, 'name')) ?? 'Namnlös lampa',
+    // `device` visas aldrig – det är en intern adress.
+    sku: str(pick(o, 'sku', 'model')),
+    online: tri(pick(o, 'online')),
+    on: tri(pick(o, 'on', 'is_on')),
+    brightness: num(pick(o, 'brightness')),
+    color: hexColor(pick(o, 'color')),
+    kelvin: num(pick(o, 'kelvin', 'color_temp')),
+    error: str(pick(o, 'error')),
+  }
+}
+
+export function toGroupLightMember(raw: unknown): GroupLightMember {
+  const o = isRecord(raw) ? raw : {}
+  return {
+    id: id(o, 'light_id'),
+    name: str(pick(o, 'name')) ?? 'Namnlös lampa',
+    brightness: num(pick(o, 'brightness')),
+    color: hexColor(pick(o, 'color')),
+    kelvin: num(pick(o, 'kelvin')),
+    // Bara med i detaljsvaret; listan läser inte lampornas läge.
+    on: tri(pick(o, 'on')),
+    error: str(pick(o, 'error')),
+  }
+}
+
+function toGroupLightOutcome(raw: unknown): GroupLightOutcome {
+  const o = isRecord(raw) ? raw : {}
+  return {
+    id: id(o, 'light_id'),
+    name: str(pick(o, 'name')) ?? 'Namnlös lampa',
+    ok: tri(pick(o, 'ok')) ?? true,
+    on: tri(pick(o, 'on')),
+    error: str(pick(o, 'error')),
+  }
+}
+
+export function toLightSyncResult(raw: unknown): LightSyncResult {
+  const o = isRecord(raw) ? raw : {}
+  const names = (v: unknown) =>
+    Array.isArray(v) ? v.map((x) => (isRecord(x) ? (str(x.name) ?? '') : (str(x) ?? ''))).filter(Boolean) : []
+  return {
+    lights: num(pick(o, 'lights')) ?? 0,
+    added: names(o.added),
+    renamed: names(o.renamed),
   }
 }
 
@@ -198,12 +265,12 @@ function toGroupIrOutcome(raw: unknown): GroupIrOutcome {
 
 export function toGroupActionResult(raw: unknown): GroupActionResult {
   const o = isRecord(raw) ? raw : {}
-  const ir = Array.isArray(o.ir) ? o.ir.map(toGroupIrOutcome) : []
   return {
     action: str(pick(o, 'action')) ?? '',
     ok: num(pick(o, 'ok')) ?? 0,
     failed: num(pick(o, 'failed')) ?? 0,
-    ir,
+    ir: Array.isArray(o.ir) ? o.ir.map(toGroupIrOutcome) : [],
+    lights: Array.isArray(o.lights) ? o.lights.map(toGroupLightOutcome) : [],
   }
 }
 

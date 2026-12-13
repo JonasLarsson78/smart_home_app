@@ -7,10 +7,21 @@ export interface ActionFeedback {
   text: string
 }
 
-/** Sant när gruppen bara innehåller IR-apparater och alltså saknar läge. */
-export function isIrOnly(group: Pick<Group, 'plugs' | 'plugCount' | 'ir'>): boolean {
+/**
+ * Sant när gruppen saknar uttag och alltså inte har något läge att växla.
+ *
+ * `on` i `GET /groups` gäller BARA uttag: IR har inget läge alls, och
+ * lampornas läge läses inte i listan. Sådana grupper får knapparna Starta och
+ * Stäng av i stället för växlaren.
+ *
+ * Avgörs på antalet medlemmar, inte på att `on` saknas – API:t utelämnar `on`
+ * även för vanliga uttagsgrupper ibland.
+ */
+export function isIrOnly(
+  group: Pick<Group, 'plugs' | 'plugCount' | 'ir' | 'lights'>,
+): boolean {
   const plugs = group.plugs.length || group.plugCount
-  return plugs === 0 && group.ir.length > 0
+  return plugs === 0 && (group.ir.length > 0 || group.lights.length > 0)
 }
 
 /**
@@ -26,7 +37,7 @@ export function describeGroupAction(
 ): ActionFeedback | null {
   if (!result) return null // felet har redan visats av storen
 
-  const failed = result.ir.filter((d) => !d.ok)
+  const failed = [...result.ir, ...result.lights].filter((d) => !d.ok)
   if (failed.length) {
     const names = failed.map((d) => d.name).join(', ')
     const detail = failed.find((d) => d.error)?.error
@@ -36,8 +47,8 @@ export function describeGroupAction(
     }
   }
 
-  // Inget att bekräfta när ingenting skickades.
-  if (!result.ir.length) return null
+  // Inget att bekräfta när varken IR eller lampor var inblandade.
+  if (!result.ir.length && !result.lights.length) return null
 
   const verb = action === 'off' ? 'stängdes av' : 'startades'
   return { kind: 'success', text: `${groupName} ${verb}.` }

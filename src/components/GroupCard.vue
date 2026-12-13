@@ -18,8 +18,8 @@ const busy = computed(() => devices.isBusy(`group:${props.group.id}`))
 const colorStyle = computed(() => groupColorStyle(props.group))
 
 /**
- * En grupp med bara IR har inget på/av-läge – API:t vet inte om TV:n är på.
- * Därför två knappar i stället för en växlare.
+ * Utan uttag finns inget läge att växla: IR saknar läge helt, och lampornas
+ * läge läses inte i grupplistan. Därför två knappar i stället för växlaren.
  */
 const irOnly = computed(() => isIrOnly(props.group))
 
@@ -44,6 +44,8 @@ const meta = computed(() => {
     parts.push(onCount.value === null ? `${plugs} uttag` : `${onCount.value} av ${plugs} uttag på`)
   }
   if (ir) parts.push(`${ir} ${ir === 1 ? 'IR-apparat' : 'IR-apparater'}`)
+  const lamps = props.group.lights.length
+  if (lamps) parts.push(`${lamps} ${lamps === 1 ? 'lampa' : 'lampor'}`)
 
   return parts.length ? parts.join(' · ') : 'Tom grupp'
 })
@@ -59,8 +61,11 @@ const meta = computed(() => {
       <div class="gc__icon" :style="colorStyle" aria-hidden="true">
         <GroupIcon :group="group" :size="18" />
       </div>
-      <!-- Fjärrkontrollmärke så man ser att gruppen rör IR. -->
-      <span v-if="group.ir.length" class="gc__ir" title="Innehåller IR-apparater">
+      <!-- Märken så man ser vad gruppen rör utöver uttagen. -->
+      <span v-if="group.lights.length" class="gc__badge gc__badge--light" title="Innehåller lampor">
+        <AppIcon name="lamp" :size="15" />
+      </span>
+      <span v-if="group.ir.length" class="gc__badge" title="Innehåller IR-apparater">
         <AppIcon name="remote" :size="15" />
       </span>
 
@@ -70,7 +75,7 @@ const meta = computed(() => {
         :state="group.on"
         :name="group.name"
         :busy="busy"
-        :disabled="group.plugCount === 0 && group.ir.length === 0"
+        :disabled="group.plugCount === 0 && group.ir.length === 0 && group.lights.length === 0"
         @toggle="run('toggle')"
       />
     </div>
@@ -80,7 +85,7 @@ const meta = computed(() => {
       <p class="gc__meta">{{ meta }}</p>
     </div>
 
-    <!-- Bara IR: inget läge att växla, så två tydliga knappar. -->
+    <!-- Inga uttag: inget läge att växla, så två tydliga knappar. -->
     <div v-if="irOnly" class="gc__buttons">
       <button type="button" class="gc__btn gc__btn--on" :disabled="busy" @click="run('on')">
         Starta
@@ -165,7 +170,7 @@ const meta = computed(() => {
   z-index: 1;
 }
 
-.gc__ir {
+.gc__badge {
   display: grid;
   place-items: center;
   inline-size: 26px;
@@ -173,6 +178,11 @@ const meta = computed(() => {
   color: var(--accent);
   background: var(--accent-soft);
   border-radius: var(--r-xs);
+}
+
+.gc__badge--light {
+  color: var(--on);
+  background: var(--on-soft);
 }
 
 /* Ovanför den täckande länken, annars går knapparna inte att trycka på. */

@@ -7,6 +7,7 @@ import type {
   Group,
   GroupActionResult,
   GroupIrInput,
+  GroupLightInput,
   GroupPatch,
   Plug,
   PlugPatch,
@@ -147,7 +148,9 @@ export const useDevicesStore = defineStore('devices', () => {
 
     const group = groupById.value.get(gid)
     // En grupp med bara IR har inget läge att växla från; toggle räknas som på.
-    const irOnly = (group?.plugs.length ?? 0) === 0 && (group?.ir.length ?? 0) > 0
+    const irOnly =
+      (group?.plugs.length ?? 0) === 0 &&
+      ((group?.ir.length ?? 0) > 0 || (group?.lights.length ?? 0) > 0)
     const optimistic = action === 'toggle' ? irOnly || !(group?.on === true) : action === 'on'
     const memberIds = new Set(group?.plugs.map((p) => p.id) ?? [])
 
@@ -203,7 +206,13 @@ export const useDevicesStore = defineStore('devices', () => {
   async function createGroup(
     name: string,
     members: Array<number | string>,
-    extra: { icon?: string; color?: string; alexaName?: string; ir?: GroupIrInput[] } = {},
+    extra: {
+      icon?: string
+      color?: string
+      alexaName?: string
+      ir?: GroupIrInput[]
+      lights?: GroupLightInput[]
+    } = {},
   ) {
     const group = await api.groups.create({
       name,
@@ -212,6 +221,7 @@ export const useDevicesStore = defineStore('devices', () => {
       ...(extra.color ? { icon_color: extra.color } : {}),
       ...(extra.alexaName ? { alexa_name: extra.alexaName } : {}),
       ...(extra.ir ? { ir: extra.ir } : {}),
+      ...(extra.lights ? { lights: extra.lights } : {}),
     })
     await load(true)
     return group

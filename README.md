@@ -205,6 +205,42 @@ Den kontrollen gäller diagramserier som ligger i samma plot och måste skiljas
 ensam på sitt kort med gruppens namn intill. Färgen bär alltså aldrig
 information på egen hand.
 
+## Lampor
+
+Govee-lampor läggs till i Govee-appen och hämtas av API:t var tionde minut.
+Frontend kan bara visa, döpa om och styra. `/lampor` ger ett kort per lampa
+med växlare, ljusstyrka, färg och färgtemperatur.
+
+Till skillnad från IR har lampor ett **känt** läge, så de visas med en riktig
+växlare, inte med knappar.
+
+> **Polla inte oftare än var tionde sekund.** Govee tillåter ~10 000 anrop per
+> dygn och API:t cachar läget i 10 s ändå. `useLightsStore.load()` vägrar köra
+> tätare än så, och reglagen skickar på `change` (när man släpper), inte på
+> `input` – ett enda drag hade annars blivit dussintals anrop.
+
+`color` och `kelvin` utesluter varandra; skickas de ihop svarar API:t
+`400 "ange color eller kelvin, inte båda"`. Pricken på kortet visar vad lampan
+lyser med: hexfärgen om den är satt, annars `kelvin` omräknat till en vit ton
+(`kelvinToHex()`, approximation efter Tanner Hellands kurvanpassning). Släckt,
+offline eller okänt läge ger ingen prick – den ska inte påstå en färg.
+
+`device` visas aldrig; `sku` visas diskret som modellbeteckning.
+
+### Lampor i grupper
+
+En lampa följer gruppen. Har gruppen `brightness`, `color` eller `kelvin` för
+lampan sätts de vid påslag; är de `null` behåller lampan sin egen inställning –
+det behöver TV-listen för att kunna fortsätta följa TV-bilden via sin kamera.
+Därför har gruppformuläret valet **Bara tänd** (förvalt) och **Ställ in**.
+
+`GET /groups` läser inte lampornas läge, så gruppens `on` gäller bara uttag.
+`GET /groups/{gid}` har `on` per lampa. En grupp utan uttag – oavsett om den
+har IR, lampor eller båda – får därför knapparna **Starta** och **Stäng av**;
+se `isIrOnly()` i `src/utils/groupAction.ts`.
+
+Lamphändelser syns **inte** i historiken.
+
 ## TV & IR
 
 IR-apparater (TV, tv-box) styrs via en IR-dosa. De läggs till i Smart
