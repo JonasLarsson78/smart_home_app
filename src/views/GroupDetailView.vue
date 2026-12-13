@@ -28,6 +28,7 @@ import ScheduleList from '@/components/schedules/ScheduleList.vue'
 import TimerForm from '@/components/schedules/TimerForm.vue'
 import TimerList from '@/components/schedules/TimerList.vue'
 import AppButton from '@/components/ui/AppButton.vue'
+import AppIcon from '@/components/ui/AppIcon.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import PowerSwitch from '@/components/ui/PowerSwitch.vue'
 
@@ -278,7 +279,9 @@ async function remove() {
           {{ irOnly ? 'Stäng av' : 'Stäng av alla' }}
         </AppButton>
         <AppButton icon="pencil" @click="editOpen = true">Ändra</AppButton>
-        <AppButton icon="trash" variant="danger" @click="remove">Ta bort</AppButton>
+        <AppButton class="gh__danger" icon="trash" variant="danger" @click="remove">
+          Ta bort
+        </AppButton>
       </div>
 
       <section v-if="group.lights.length" class="section">
@@ -482,6 +485,12 @@ async function remove() {
 
   > * {
     flex: 1 1 auto;
+  }
+
+  /* Den farligaste åtgärden ska inte vara sidans största element. När raden
+     bryts fyllde "Ta bort" annars hela bredden i rött. */
+  .gh__danger {
+    flex: 0 0 auto;
   }
 
   @include up(md) {

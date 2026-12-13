@@ -151,10 +151,11 @@ async function remove(s: Schedule) {
   line-height: 1.3;
 
   strong {
-    @include truncate;
-
+    /* Ingen truncate: "30 min före solnedgång" klipptes mitt i. Raden får
+       hellre bli två än att dölja vad schemat gör. */
     font-size: 0.875rem;
     font-weight: 600;
+    line-height: 1.25;
   }
 
   small {

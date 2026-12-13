@@ -117,12 +117,29 @@ const DAY_LABELS: Record<string, string> = {
   sun: 'sön',
 }
 
-/** Gör ["weekdays"] eller ["mon","tue"] läsbart. */
+const WEEKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri']
+const WEEKEND = ['sat', 'sun']
+
+/**
+ * Gör ["weekdays"] eller ["mon","tue"] läsbart.
+ *
+ * API:t skickar alla sju dagarna uppräknade för ett dagligt schema, inte
+ * "alla". Utan hopslagning blir det "mån, tis, ons, tors, fre, lör, sön",
+ * vilket tar en hel rad för att säga "varje dag".
+ */
 export function days(list: string[] | null | undefined): string {
   if (!list?.length) return 'Varje dag'
-  const mapped = list.map((d) => DAY_LABELS[d.toLowerCase()] ?? d)
-  if (mapped.length === 1) return mapped[0]
-  return mapped.join(', ')
+
+  const keys = list.map((d) => d.toLowerCase())
+  const set = new Set(keys)
+  const has = (names: string[]) => names.every((n) => set.has(n))
+
+  if (set.size === 7 && has([...WEEKDAYS, ...WEEKEND])) return 'Varje dag'
+  if (set.size === 5 && has(WEEKDAYS)) return 'Vardagar'
+  if (set.size === 2 && has(WEEKEND)) return 'Helger'
+
+  const mapped = keys.map((d) => DAY_LABELS[d] ?? d)
+  return mapped.length === 1 ? mapped[0] : mapped.join(', ')
 }
 
 export function sunLabel(sun: 'sunrise' | 'sunset', offsetMinutes: number | null): string {
