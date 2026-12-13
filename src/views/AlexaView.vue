@@ -14,8 +14,16 @@ import AppIcon from '@/components/ui/AppIcon.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import { groupColorStyle } from '@/utils/groupColors'
 
-/** Färdigheten Alexa anropar. */
-const SKILL = 'jonas home'
+/**
+ * Skillens namn, skrivet som man säger det.
+ *
+ * I Alexa-konsolen står Invocation Name som `smart a. p. i` – punkterna är
+ * Alexas sätt att stava ut bokstäver. Här visas den lästa formen i stället,
+ * eftersom fraserna är till för att läsas högt.
+ *
+ * Byter du namn i konsolen är det bara den här raden som behöver ändras.
+ */
+const SKILL = 'smart api'
 
 const devices = useDevicesStore()
 const toasts = useToastStore()
@@ -79,8 +87,8 @@ async function copy(text: string) {
       <div>
         <h1 class="head__title">Alexa</h1>
         <p class="head__sub">
-          Säg fraserna rakt av. Alexa-namnet är engelskt eftersom svenska
-          namn hörs dåligt.
+          Säg fraserna rakt av. Gruppernas Alexa-namn är engelska eftersom
+          svenska namn hörs dåligt.
         </p>
       </div>
     </header>
