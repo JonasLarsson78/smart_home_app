@@ -135,12 +135,14 @@ export function toGroup(raw: unknown): Group {
   // Fritext; tom sträng behandlas som "inget valt".
   const icon = str(pick(o, 'icon'))?.trim()
   const color = str(pick(o, 'icon_color', 'color'))?.trim()
+  const alexa = str(pick(o, 'alexa_name'))?.trim()
 
   return {
     id: id(o, 'group_id'),
     name: str(pick(o, 'name')) ?? 'Namnlös grupp',
     icon: icon ? icon : null,
     color: color ? color : null,
+    alexaName: alexa ? alexa : null,
     on: tri(pick(o, 'on', 'is_on')),
     plugs,
     plugCount: num(pick(o, 'plug_count')) ?? plugs.length,

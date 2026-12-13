@@ -15,15 +15,20 @@ const props = defineProps<{
   /** Satt = ändra befintlig grupp, tom = skapa ny. */
   group?: Group | null
   saving?: boolean
+  /** Fel från API:t vid sparande, t.ex. upptaget Alexa-namn. */
+  submitError?: string | null
 }>()
 
 const emit = defineEmits<{
   close: []
   /**
    * `icon` är fritext: ett ikonnamn ("sofa") eller en emoji ("🛋️").
-   * `color` är ett färgnamn ("blue") eller tom sträng för standardfärgen.
+   * `color` är en hexfärg eller tom sträng för standardfärgen.
+   * `alexaName` är tom sträng när Alexa-namnet ska tas bort.
    */
-  submit: [payload: { name: string; plugs: number[]; icon: string; color: string }]
+  submit: [
+    payload: { name: string; plugs: number[]; icon: string; color: string; alexaName: string },
+  ]
 }>()
 
 const name = ref('')
@@ -32,6 +37,7 @@ const error = ref<string | null>(null)
 const query = ref('')
 const icon = ref('')
 const color = ref('')
+const alexaName = ref('')
 /** Så länge ingen valt för hand följer ikonen namnet man skriver. */
 const iconPickedByHand = ref(false)
 
@@ -47,6 +53,7 @@ watch(
     iconPickedByHand.value = Boolean(props.group?.icon)
     icon.value = props.group?.icon ?? deriveGroupIcon(name.value)
     color.value = props.group?.color ?? ''
+    alexaName.value = props.group?.alexaName ?? ''
   },
 )
 
@@ -98,6 +105,8 @@ function submit() {
     plugs: selected.value,
     icon: icon.value,
     color: color.value,
+    // Tom sträng skickas med: så tas ett befintligt Alexa-namn bort.
+    alexaName: alexaName.value.trim(),
   })
 }
 </script>
@@ -122,6 +131,23 @@ function submit() {
         "
       >
         <GroupIconPicker :model-value="icon" @update:model-value="pickIcon" />
+      </FormField>
+
+      <FormField
+        v-slot="{ id, describedBy }"
+        label="Alexa-namn (engelska)"
+        hint="Alexa hör svenska namn dåligt. Lämna tomt om du inte använder Alexa."
+      >
+        <input
+          :id="id"
+          v-model="alexaName"
+          type="text"
+          placeholder="t.ex. office"
+          autocapitalize="none"
+          spellcheck="false"
+          maxlength="100"
+          :aria-describedby="describedBy"
+        />
       </FormField>
 
       <FormField
@@ -161,7 +187,11 @@ function submit() {
         </div>
       </FormField>
 
-      <p v-if="error" class="gf__error" role="alert">{{ error }}</p>
+      <!-- Fel från API:t, t.ex. upptaget Alexa-namn, visas i formuläret så
+           arket inte stängs och man kan rätta direkt. -->
+      <p v-if="error || submitError" class="gf__error" role="alert">
+        {{ error ?? submitError }}
+      </p>
     </div>
 
     <template #footer>

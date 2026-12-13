@@ -44,6 +44,8 @@ export type IconName =
   | 'window'
   | 'car'
   | 'gamepad'
+  | 'mic'
+  | 'copy'
 
 export const ICON_PATHS: Record<IconName, string[]> = {
   power: ['M12 3v9', 'M7.5 6.3a7 7 0 1 0 9 0'],
@@ -112,6 +114,13 @@ export const ICON_PATHS: Record<IconName, string[]> = {
   music: ['M9.5 17V4.2l11-2V15', 'M9.5 17a3 3 0 1 1-6 0 3 3 0 0 1 6 0z', 'M20.5 15a3 3 0 1 1-6 0 3 3 0 0 1 6 0z'],
   window: ['M4 4h16v16H4z', 'M12 4v16', 'M4 12h16'],
   car: ['M5 13l2.2-6h9.6L19 13', 'M3 13h18v5H3z', 'M7 18v2', 'M17 18v2', 'M6.5 15.5h1', 'M16.5 15.5h1'],
+  mic: [
+    'M12 14.5a3 3 0 0 0 3-3V5a3 3 0 1 0-6 0v6.5a3 3 0 0 0 3 3z',
+    'M5.5 11a6.5 6.5 0 0 0 13 0',
+    'M12 17.5V21',
+    'M8.5 21h7',
+  ],
+  copy: ['M9 9h11v11H9z', 'M15 9V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h4'],
   gamepad: [
     'M3 16.5a9 9 0 0 1 2.2-10h13.6a9 9 0 0 1 2.2 10 3 3 0 0 1-5 1.2H8a3 3 0 0 1-5-1.2z',
     'M6.5 11h3.5',

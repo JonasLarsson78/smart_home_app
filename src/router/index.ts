@@ -56,6 +56,12 @@ const routes: RouteRecordRaw[] = [
     meta: { title: 'Sensor', back: 'sensors' },
   },
   {
+    path: '/alexa',
+    name: 'alexa',
+    component: () => import('@/views/AlexaView.vue'),
+    meta: { title: 'Alexa' },
+  },
+  {
     path: '/installningar',
     name: 'settings',
     component: () => import('@/views/SettingsView.vue'),

@@ -13,20 +13,29 @@ const toasts = useToastStore()
 
 const formOpen = ref(false)
 const saving = ref(false)
+const formError = ref<string | null>(null)
 
 async function create(payload: {
   name: string
   plugs: number[]
   icon: string
   color: string
+  alexaName: string
 }) {
   saving.value = true
+  formError.value = null
   try {
-    await devices.createGroup(payload.name, payload.plugs, payload.icon, payload.color)
+    await devices.createGroup(payload.name, payload.plugs, {
+      icon: payload.icon,
+      color: payload.color,
+      alexaName: payload.alexaName,
+    })
     formOpen.value = false
     toasts.success(`Gruppen "${payload.name}" skapades.`)
   } catch (err) {
-    toasts.error(err instanceof ApiError ? err.message : 'Kunde inte skapa gruppen.')
+    // 400 (för långt namn) och 409 (upptaget) hör hemma i formuläret, inte i
+    // en notis som försvinner – man ska kunna rätta och försöka igen.
+    formError.value = err instanceof ApiError ? err.message : 'Kunde inte skapa gruppen.'
   } finally {
     saving.value = false
   }
@@ -79,7 +88,8 @@ async function create(payload: {
       :open="formOpen"
       :plugs="devices.plugs"
       :saving="saving"
-      @close="formOpen = false"
+      :submit-error="formError"
+      @close="((formOpen = false), (formError = null))"
       @submit="create"
     />
   </div>

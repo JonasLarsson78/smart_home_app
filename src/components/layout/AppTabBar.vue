@@ -2,11 +2,11 @@
 /** Tabbar för mobil. Döljs från lg, där sidomenyn tar över. */
 import { useRoute } from 'vue-router'
 import AppIcon from '../ui/AppIcon.vue'
-import { NAV_ITEMS } from './navItems'
+import { TAB_ITEMS } from './navItems'
 
 const route = useRoute()
 
-function isActive(item: (typeof NAV_ITEMS)[number]): boolean {
+function isActive(item: (typeof TAB_ITEMS)[number]): boolean {
   const name = String(route.name ?? '')
   return name === item.to.name || (item.matches?.includes(name) ?? false)
 }
@@ -15,7 +15,7 @@ function isActive(item: (typeof NAV_ITEMS)[number]): boolean {
 <template>
   <nav class="tb" aria-label="Huvudnavigation">
     <RouterLink
-      v-for="item in NAV_ITEMS"
+      v-for="item in TAB_ITEMS"
       :key="item.label"
       class="tb__item"
       :class="{ 'tb__item--on': isActive(item) }"

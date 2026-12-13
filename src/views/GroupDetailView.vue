@@ -62,6 +62,7 @@ const scheduleOpen = ref(false)
 const timerOpen = ref(false)
 const editOpen = ref(false)
 const saving = ref(false)
+const formError = ref<string | null>(null)
 
 function fail(err: unknown, fallback: string) {
   toasts.error(err instanceof ApiError ? err.message : fallback)
@@ -105,21 +106,26 @@ async function saveEdits(payload: {
   plugs: number[]
   icon: string
   color: string
+  alexaName: string
 }) {
   saving.value = true
+  formError.value = null
   try {
-    // Tom sträng skickas med: så nollställs ett tidigare val på servern.
+    // Tomma strängar skickas med: så nollställs tidigare val på servern.
     await devices.updateGroup(gid.value, {
       name: payload.name,
       plugs: payload.plugs,
       icon: payload.icon,
       icon_color: payload.color,
+      alexa_name: payload.alexaName,
     })
     editOpen.value = false
     toasts.success('Gruppen uppdaterades.')
     void detail.run()
   } catch (err) {
-    fail(err, 'Kunde inte spara gruppen.')
+    // 400 (för långt) och 409 (upptaget) ska synas i formuläret, inte i en
+    // notis – man ska kunna rätta Alexa-namnet och försöka igen.
+    formError.value = err instanceof ApiError ? err.message : 'Kunde inte spara gruppen.'
   } finally {
     saving.value = false
   }
@@ -243,7 +249,8 @@ async function remove() {
         :plugs="devices.plugs"
         :group="group"
         :saving="saving"
-        @close="editOpen = false"
+        :submit-error="formError"
+        @close="((editOpen = false), (formError = null))"
         @submit="saveEdits"
       />
     </template>

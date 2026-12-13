@@ -54,6 +54,11 @@ export interface Group {
    * Se `src/utils/groupColors.ts`.
    */
   color: string | null
+  /**
+   * Engelskt namn som Alexa känner igen gruppen på, t.ex. "office" för
+   * "Kontor". Alexa hör svenska namn dåligt, därför ett eget fält.
+   */
+  alexaName: string | null
   /** Gruppen räknas som på om något uttag i den är på. */
   on: Tri
   /** Finns på /groups/{gid}; listvyn ger oftast bara antal. */
@@ -152,6 +157,7 @@ export interface GroupCreate {
   plugs: Array<number | string>
   icon?: string
   icon_color?: string
+  alexa_name?: string
 }
 
 export interface GroupPatch {
@@ -160,4 +166,6 @@ export interface GroupPatch {
   plugs?: Array<number | string>
   icon?: string
   icon_color?: string
+  /** Tom sträng tar bort Alexa-namnet. */
+  alexa_name?: string
 }

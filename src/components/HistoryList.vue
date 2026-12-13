@@ -22,6 +22,23 @@ function icon(action: string): IconName {
   return 'power'
 }
 
+/** Råa `source`-värden från API:t i läsbar form. */
+const SOURCE_LABELS: Record<string, string> = {
+  alexa: 'Alexa',
+  api: 'Appen',
+  app: 'Appen',
+  schedule: 'Schema',
+  timer: 'Timer',
+  group: 'Grupp',
+  grupp: 'Grupp',
+  system: 'System',
+}
+
+function sourceLabel(source: string): string {
+  // Okända källor visas som de är – bättre än att dölja dem.
+  return SOURCE_LABELS[source.toLowerCase()] ?? source
+}
+
 function tone(e: HistoryEvent): string {
   if (e.success === false) return 'bad'
   const a = e.action.toLowerCase()
@@ -47,7 +64,13 @@ function tone(e: HistoryEvent): string {
       <span class="hl__body">
         <span class="hl__line">
           <strong>{{ label(e.action) }}</strong>
-          <span v-if="e.source" class="hl__source">{{ e.source }}</span>
+          <span
+            v-if="e.source"
+            class="hl__source"
+            :class="{ 'hl__source--alexa': e.source.toLowerCase() === 'alexa' }"
+          >
+            {{ sourceLabel(e.source) }}
+          </span>
           <span v-if="e.success === false" class="hl__failed">misslyckades</span>
         </span>
         <span v-if="e.detail" class="hl__detail">{{ e.detail }}</span>
@@ -123,6 +146,12 @@ function tone(e: HistoryEvent): string {
   color: var(--text-muted);
   background: var(--surface-2);
   border-radius: var(--r-full);
+}
+
+/* Alexa får en egen ton så röststyrda händelser går att skilja ut i listan. */
+.hl__source--alexa {
+  color: var(--accent);
+  background: var(--accent-soft);
 }
 
 .hl__failed {

@@ -48,6 +48,20 @@ const status = computed(() => {
     </section>
 
     <section class="card">
+      <h2 class="card__title">Alexa</h2>
+      <div class="row">
+        <div class="row__text">
+          <strong>Röststyrning</strong>
+          <small>
+            Se vad du kan säga, och vilka grupper som saknar engelskt
+            Alexa-namn.
+          </small>
+        </div>
+        <AppButton icon="mic" @click="router.push({ name: 'alexa' })">Visa fraser</AppButton>
+      </div>
+    </section>
+
+    <section class="card">
       <h2 class="card__title">Utseende</h2>
       <div class="row">
         <div class="row__text">

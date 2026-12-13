@@ -181,14 +181,14 @@ export const useDevicesStore = defineStore('devices', () => {
   async function createGroup(
     name: string,
     members: Array<number | string>,
-    icon?: string,
-    color?: string,
+    extra: { icon?: string; color?: string; alexaName?: string } = {},
   ) {
     const group = await api.groups.create({
       name,
       plugs: members,
-      ...(icon ? { icon } : {}),
-      ...(color ? { icon_color: color } : {}),
+      ...(extra.icon ? { icon: extra.icon } : {}),
+      ...(extra.color ? { icon_color: extra.color } : {}),
+      ...(extra.alexaName ? { alexa_name: extra.alexaName } : {}),
     })
     await load(true)
     return group

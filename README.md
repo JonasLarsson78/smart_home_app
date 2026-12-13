@@ -49,10 +49,12 @@ Proxyn finns i två utföranden med samma kontrakt:
 Det löser tre saker på en gång:
 
 1. **Token hamnar aldrig i webbläsaren.** Den sätts server-side.
-2. **Certifikatet.** API:t har ett självsignerat cert med `CN=localhost`
-   (SAN: `localhost`, `127.0.0.1`). En webbläsare vägrar sådana anrop helt –
-   det är inte en varning man kan klicka bort för `fetch()`. Proxyn stänger av
-   verifieringen bara mot den här värden, aldrig globalt.
+2. **Certifikatet.** API:t ligger bakom nginx på `https://engelskagangen.ddns.net`
+   (port 443) med ett **självsignerat** cert. Hostnamnet stämmer numera, men
+   utgivaren är servern själv, så en webbläsare vägrar anropet helt – det är
+   inte en varning man kan klicka bort för `fetch()`. Proxyn stänger av
+   verifieringen bara mot den här värden, aldrig globalt. Kör `certbot --nginx`
+   för ett riktigt cert; då kan `SMART_HOME_API_INSECURE_TLS` tas bort.
 3. **CORS.** Samma origin, inga preflight-anrop.
 
 ## Innan du lägger ut på Vercel
@@ -101,6 +103,7 @@ svar, och de är inte alltid de man gissar:
 | `temperature` / `humidity` | `temperature_c` / `humidity_pct` |
 | `batteryLevel` | `battery` – en **nivå** (`"high"`), inte procent |
 | `color` (grupp) | `icon_color` |
+| `alexaName` (grupp) | `alexa_name` |
 | `at` | `time` eller `created_at` beroende på endpoint |
 
 Listor kommer ibland som `[...]`, ibland inslagna i `{days:[...]}` eller
@@ -201,6 +204,32 @@ Den kontrollen gäller diagramserier som ligger i samma plot och måste skiljas
 åt på färg – den är medvetet inte tillämpad här, eftersom varje gruppfärg står
 ensam på sitt kort med gruppens namn intill. Färgen bär alltså aldrig
 information på egen hand.
+
+## Alexa
+
+Grupper har `alexa_name`: ett **engelskt** namn som Alexa känner igen gruppen
+på, t.ex. `"office"` för "Kontor". Alexa hör svenska namn dåligt, därför ett
+eget fält. Det sätts när man skapar eller ändrar en grupp, och tom sträng tar
+bort det.
+
+API:t svarar `400` om namnet är längre än 100 tecken och `409` om det redan
+används. Båda visas i formuläret, inte som en notis – arket stannar öppet så
+man kan rätta och försöka igen.
+
+`/alexa` listar vad man kan säga, byggt av `alexa_name ?? name`:
+
+```
+Alexa, ask jonas home to turn on the office
+Alexa, ask jonas home to turn off the office
+Alexa, ask jonas home is the server running
+```
+
+Saknar en grupp `alexa_name` visas en uppmaning att lägga till ett. Sidan nås
+från sidomenyn och från Inställningar – inte från tabbaren, som rymmer fem
+poster innan etiketterna blir oläsliga på en telefon.
+
+I historiken kan `source` vara `"alexa"`; den visas som **Alexa** med egen
+färgton, så röststyrda händelser går att skilja från appens egna.
 
 ## Diagrammen
 
