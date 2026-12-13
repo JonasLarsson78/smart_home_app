@@ -3,7 +3,10 @@
 import { http } from './client'
 import {
   toGroup,
+  toGroupActionResult,
   toHistoryEvent,
+  toIrDevice,
+  toIrSendResult,
   toList,
   toPlug,
   toPlugDayStats,
@@ -17,9 +20,12 @@ import {
 } from './normalize'
 import type {
   Group,
+  GroupActionResult,
   GroupCreate,
   GroupPatch,
   HistoryEvent,
+  IrDevice,
+  IrSendResult,
   Plug,
   PlugDayStats,
   PlugPatch,
@@ -127,9 +133,11 @@ export const groups = {
     await http.del(`/groups/${seg(gid)}`)
   },
 
-  power: async (gid: Id, action: PowerAction): Promise<void> => {
-    await http.post(`/groups/${seg(gid)}/${action}`, undefined, { timeoutMs: 60_000 })
-  },
+  /** Svaret rymmer utfallet per uttag och IR-apparat. */
+  power: async (gid: Id, action: PowerAction): Promise<GroupActionResult> =>
+    toGroupActionResult(
+      await http.post(`/groups/${seg(gid)}/${action}`, undefined, { timeoutMs: 60_000 }),
+    ),
 
   history: async (gid: Id, limit = 50, opts?: ReadOptions): Promise<HistoryEvent[]> =>
     toList(
@@ -150,6 +158,49 @@ export const groups = {
 
   createTimer: async (gid: Id, body: TimerCreate): Promise<Timer> =>
     toTimer(unwrap(await http.post(`/groups/${seg(gid)}/timers`, body), 'timer')),
+}
+
+/* ------------------------------------------------------- IR-apparater     */
+
+/**
+ * IR skickar bara signaler. Det finns medvetet ingen status-endpoint här –
+ * API:t kan inte veta om TV:n är på, så UI:t visar knappar, inte ett läge.
+ *
+ * Apparaterna läggs till i Smart Life-appen och hämtas av API:t. Frontend kan
+ * bara lista, döpa om och styra.
+ */
+export const ir = {
+  list: async (opts?: ReadOptions): Promise<IrDevice[]> =>
+    toList(await http.get('/ir', undefined, opts), toIrDevice, 'ir', 'devices'),
+
+  /** 409 om namnet redan används. */
+  rename: async (id: Id, name: string): Promise<IrDevice> =>
+    toIrDevice(unwrap(await http.patch(`/ir/${seg(id)}`, { name }), 'ir')),
+
+  /** Skickar av/på-koden (Power). */
+  power: async (id: Id, action: 'on' | 'off'): Promise<IrSendResult> =>
+    toIrSendResult(await http.post(`/ir/${seg(id)}/${action}`)),
+
+  /** Trycker på en knapp, t.ex. `menu`, `ok`, `hdmi1`. */
+  key: async (id: Id, key: string): Promise<IrSendResult> =>
+    toIrSendResult(await http.post(`/ir/${seg(id)}/keys/${seg(key)}`)),
+
+  /** Volym, −5 till 5. */
+  volume: async (id: Id, value: number): Promise<IrSendResult> =>
+    toIrSendResult(
+      await http.post(`/ir/${seg(id)}/command`, { code: 'volume_control', value }),
+    ),
+
+  channel: async (id: Id, value: number): Promise<IrSendResult> =>
+    toIrSendResult(
+      await http.post(`/ir/${seg(id)}/command`, { code: 'channel_control', value }),
+    ),
+
+  direction: async (
+    id: Id,
+    value: 'up' | 'down' | 'left' | 'right',
+  ): Promise<IrSendResult> =>
+    toIrSendResult(await http.post(`/ir/${seg(id)}/command`, { code: 'direction', value })),
 }
 
 /* -------------------------------------------------------------- sensorer  */
@@ -200,4 +251,4 @@ export const timers = {
   },
 }
 
-export const api = { plugs, groups, sensors, schedules, timers }
+export const api = { plugs, groups, sensors, ir, schedules, timers }

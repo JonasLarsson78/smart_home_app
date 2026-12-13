@@ -3,7 +3,15 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { ApiError, api } from '@/api'
-import type { Group, GroupPatch, Plug, PlugPatch, PowerAction } from '@/api'
+import type {
+  Group,
+  GroupActionResult,
+  GroupIrInput,
+  GroupPatch,
+  Plug,
+  PlugPatch,
+  PowerAction,
+} from '@/api'
 import { useToastStore } from './toasts'
 
 export const useDevicesStore = defineStore('devices', () => {
@@ -126,27 +134,41 @@ export const useDevicesStore = defineStore('devices', () => {
     }
   }
 
-  async function setGroupPower(gid: number, action: PowerAction) {
+  /**
+   * Styr en grupp och returnerar utfallet, som rymmer IR-apparaternas
+   * resultat. `null` betyder att anropet misslyckades.
+   */
+  async function setGroupPower(
+    gid: number,
+    action: PowerAction,
+  ): Promise<GroupActionResult | null> {
     const key = `group:${gid}`
-    if (isBusy(key)) return
+    if (isBusy(key)) return null
 
     const group = groupById.value.get(gid)
-    const optimistic = action === 'toggle' ? !(group?.on === true) : action === 'on'
+    // En grupp med bara IR har inget läge att växla från; toggle räknas som på.
+    const irOnly = (group?.plugs.length ?? 0) === 0 && (group?.ir.length ?? 0) > 0
+    const optimistic = action === 'toggle' ? irOnly || !(group?.on === true) : action === 'on'
     const memberIds = new Set(group?.plugs.map((p) => p.id) ?? [])
 
     setBusy(key, true)
-    groups.value = groups.value.map((g) => (g.id === gid ? { ...g, on: optimistic } : g))
+    // IR har inget läge – bara uttagsgrupper får en optimistisk växling.
+    if (!irOnly) {
+      groups.value = groups.value.map((g) => (g.id === gid ? { ...g, on: optimistic } : g))
+    }
     if (memberIds.size) {
       plugs.value = plugs.value.map((p) => (memberIds.has(p.id) ? { ...p, on: optimistic } : p))
     }
 
     try {
-      await api.groups.power(gid, action)
+      const result = await api.groups.power(gid, action)
       // Gruppen rör flera uttag; hämta allt för att få rätt sanning.
       await load(true)
+      return result
     } catch (err) {
       toasts.error(handle(err, 'Kunde inte styra gruppen.'))
       await load(true)
+      return null
     } finally {
       setBusy(key, false)
     }
@@ -181,7 +203,7 @@ export const useDevicesStore = defineStore('devices', () => {
   async function createGroup(
     name: string,
     members: Array<number | string>,
-    extra: { icon?: string; color?: string; alexaName?: string } = {},
+    extra: { icon?: string; color?: string; alexaName?: string; ir?: GroupIrInput[] } = {},
   ) {
     const group = await api.groups.create({
       name,
@@ -189,6 +211,7 @@ export const useDevicesStore = defineStore('devices', () => {
       ...(extra.icon ? { icon: extra.icon } : {}),
       ...(extra.color ? { icon_color: extra.color } : {}),
       ...(extra.alexaName ? { alexa_name: extra.alexaName } : {}),
+      ...(extra.ir ? { ir: extra.ir } : {}),
     })
     await load(true)
     return group

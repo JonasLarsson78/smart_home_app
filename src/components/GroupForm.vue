@@ -1,13 +1,15 @@
 <script setup lang="ts">
 /** Skapa eller ändra en grupp. Medlemslistan ERSÄTTS vid PATCH. */
 import { computed, ref, watch } from 'vue'
-import type { Group, Plug } from '@/api'
+import type { Group, GroupIrMember, Plug } from '@/api'
+import { useIrStore } from '@/stores/ir'
 import { deriveGroupIcon, groupIconSpec } from '@/utils/groupIcons'
 import AppButton from './ui/AppButton.vue'
 import AppSheet from './ui/AppSheet.vue'
 import FormField from './ui/FormField.vue'
 import GroupColorPicker from './GroupColorPicker.vue'
 import GroupIconPicker from './GroupIconPicker.vue'
+import IrGroupEditor from './ir/IrGroupEditor.vue'
 
 const props = defineProps<{
   open: boolean
@@ -27,7 +29,14 @@ const emit = defineEmits<{
    * `alexaName` är tom sträng när Alexa-namnet ska tas bort.
    */
   submit: [
-    payload: { name: string; plugs: number[]; icon: string; color: string; alexaName: string },
+    payload: {
+      name: string
+      plugs: number[]
+      icon: string
+      color: string
+      alexaName: string
+      ir: GroupIrMember[]
+    },
   ]
 }>()
 
@@ -38,6 +47,9 @@ const query = ref('')
 const icon = ref('')
 const color = ref('')
 const alexaName = ref('')
+const irMembers = ref<GroupIrMember[]>([])
+
+const ir = useIrStore()
 /** Så länge ingen valt för hand följer ikonen namnet man skriver. */
 const iconPickedByHand = ref(false)
 
@@ -54,6 +66,11 @@ watch(
     icon.value = props.group?.icon ?? deriveGroupIcon(name.value)
     color.value = props.group?.color ?? ''
     alexaName.value = props.group?.alexaName ?? ''
+    // Kopieras djupt: redigeringen får inte ändra storens grupp direkt.
+    irMembers.value = (props.group?.ir ?? []).map((m) => ({ ...m, on: [...m.on], off: [...m.off] }))
+
+    // IR-apparaterna behövs för att kunna välja bland dem.
+    if (!ir.loaded && !ir.loading) void ir.load(true)
   },
 )
 
@@ -95,8 +112,9 @@ function submit() {
     error.value = 'Gruppen behöver ett namn.'
     return
   }
-  if (!selected.value.length) {
-    error.value = 'Välj minst ett uttag.'
+  // En grupp får bestå av enbart IR-apparater, så uttag är inte ett krav.
+  if (!selected.value.length && !irMembers.value.length) {
+    error.value = 'Välj minst ett uttag eller en IR-apparat.'
     return
   }
   error.value = null
@@ -107,6 +125,7 @@ function submit() {
     color: color.value,
     // Tom sträng skickas med: så tas ett befintligt Alexa-namn bort.
     alexaName: alexaName.value.trim(),
+    ir: irMembers.value,
   })
 }
 </script>
@@ -131,6 +150,13 @@ function submit() {
         "
       >
         <GroupIconPicker :model-value="icon" @update:model-value="pickIcon" />
+      </FormField>
+
+      <FormField
+        label="IR-apparater"
+        hint="TV och liknande. Varje apparat får egna knappar för på och för av – de trycks i den ordning de står."
+      >
+        <IrGroupEditor v-model="irMembers" />
       </FormField>
 
       <FormField

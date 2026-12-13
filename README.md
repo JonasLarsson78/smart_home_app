@@ -205,6 +205,46 @@ Den kontrollen gäller diagramserier som ligger i samma plot och måste skiljas
 ensam på sitt kort med gruppens namn intill. Färgen bär alltså aldrig
 information på egen hand.
 
+## TV & IR
+
+IR-apparater (TV, tv-box) styrs via en IR-dosa. De läggs till i Smart
+Life-appen och hämtas av API:t – frontend kan bara lista, döpa om och styra.
+
+**IR skickar bara signaler.** API:t får aldrig veta om TV:n är på, så appen
+visar aldrig något på/av-läge för IR. Knappar, inte växlare. Det är därför
+`IrRemote` har två separata knappar för Starta och Stäng av, och varför
+`IrDevice` saknar ett `on`-fält.
+
+`/tv` ger en fjärrkontroll per apparat: av/på, meny, tillbaka, styrkors med
+OK, volym, ljud av, och spela/paus för apparater som spelar upp något
+(`infrared_box`, `infrared_stb`, `infrared_audio`). `product` från API:t visas
+aldrig – texten är på kinesiska.
+
+### IR i grupper
+
+En grupp kan innehålla IR-apparater, var och en med **egna** knappföljder för
+på och för av. På och av blir därmed två olika automationer. Ordningen i
+listan är ordningen knapparna trycks i, så både apparater och knappar går att
+flytta om i gruppformuläret.
+
+En grupp med **bara** IR-apparater har inget läge: `on` gäller enbart uttag.
+`isIrOnly()` i `src/utils/groupAction.ts` avgör det på antalet uttag och
+IR-apparater – inte på att `on` saknas, eftersom API:t utelämnar `on` även för
+uttagsgrupper ibland. Sådana grupper får knapparna **Starta** och **Stäng av**
+i stället för växlaren, och en toggle räknas som "på".
+
+Efter `on`/`off` innehåller svaret `ir` med utfallet per apparat.
+`describeGroupAction()` gör det till ett besked: namnen på de apparater som
+gav `ok:false`, annars en kort bekräftelse.
+
+IR-händelser syns **inte** i historiken; där visas bara uttag.
+
+> **API-avvikelse:** en ogiltig knapp i `ir`-listan avvisas inte. En PATCH med
+> `{"on":["inte-en-knapp"]}` svarade `200` och sparade värdet, trots att
+> dokumentationen säger `400`. Okänd IR-apparat avvisas däremot korrekt.
+> Frontend erbjuder bara giltiga knappar, så UI:t kan inte skapa det – men ett
+> felskrivet värde via API:t går igenom tyst.
+
 ## Alexa
 
 Grupper har `alexa_name`: ett **engelskt** namn som Alexa känner igen gruppen

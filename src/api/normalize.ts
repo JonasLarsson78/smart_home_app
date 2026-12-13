@@ -9,6 +9,11 @@
 import type {
   BatteryLevel,
   Group,
+  GroupActionResult,
+  GroupIrMember,
+  GroupIrOutcome,
+  IrDevice,
+  IrSendResult,
   HistoryEvent,
   MetricStats,
   Plug,
@@ -137,6 +142,8 @@ export function toGroup(raw: unknown): Group {
   const color = str(pick(o, 'icon_color', 'color'))?.trim()
   const alexa = str(pick(o, 'alexa_name'))?.trim()
 
+  const rawIr = pick(o, 'ir')
+
   return {
     id: id(o, 'group_id'),
     name: str(pick(o, 'name')) ?? 'Namnlös grupp',
@@ -146,6 +153,66 @@ export function toGroup(raw: unknown): Group {
     on: tri(pick(o, 'on', 'is_on')),
     plugs,
     plugCount: num(pick(o, 'plug_count')) ?? plugs.length,
+    ir: Array.isArray(rawIr) ? rawIr.map(toGroupIrMember) : [],
+  }
+}
+
+/** Lista med knappnamn; allt annat än strängar sållas bort. */
+function keyList(v: unknown): string[] {
+  if (!Array.isArray(v)) return []
+  return v.map((k) => str(k)?.trim()).filter((k): k is string => Boolean(k))
+}
+
+export function toIrDevice(raw: unknown): IrDevice {
+  const o = isRecord(raw) ? raw : {}
+  return {
+    id: id(o, 'ir_id'),
+    name: str(pick(o, 'name')) ?? 'Namnlös apparat',
+    // `product` visas aldrig – texten är på kinesiska.
+    category: str(pick(o, 'category'))?.toLowerCase() ?? 'infrared',
+    deviceId: str(pick(o, 'device_id')),
+  }
+}
+
+export function toGroupIrMember(raw: unknown): GroupIrMember {
+  const o = isRecord(raw) ? raw : {}
+  return {
+    id: id(o, 'ir_id'),
+    name: str(pick(o, 'name')) ?? 'Namnlös apparat',
+    on: keyList(o.on),
+    off: keyList(o.off),
+  }
+}
+
+function toGroupIrOutcome(raw: unknown): GroupIrOutcome {
+  const o = isRecord(raw) ? raw : {}
+  return {
+    id: id(o, 'ir_id'),
+    name: str(pick(o, 'name')) ?? 'Namnlös apparat',
+    keys: keyList(o.keys),
+    // Saknas `ok` antar vi att det gick – API:t sätter bara false vid fel.
+    ok: tri(pick(o, 'ok')) ?? true,
+    error: str(pick(o, 'error')),
+  }
+}
+
+export function toGroupActionResult(raw: unknown): GroupActionResult {
+  const o = isRecord(raw) ? raw : {}
+  const ir = Array.isArray(o.ir) ? o.ir.map(toGroupIrOutcome) : []
+  return {
+    action: str(pick(o, 'action')) ?? '',
+    ok: num(pick(o, 'ok')) ?? 0,
+    failed: num(pick(o, 'failed')) ?? 0,
+    ir,
+  }
+}
+
+export function toIrSendResult(raw: unknown): IrSendResult {
+  const o = isRecord(raw) ? raw : {}
+  return {
+    id: id(o, 'ir_id'),
+    name: str(pick(o, 'name')) ?? '',
+    sent: str(pick(o, 'sent')),
   }
 }
 

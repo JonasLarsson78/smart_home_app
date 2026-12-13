@@ -39,6 +39,53 @@ export interface Sensor {
   updatedAt: string | null
 }
 
+/**
+ * IR skickar bara signaler – API:t får aldrig veta om TV:n faktiskt är på.
+ * Därför finns inget på/av-läge här, och UI:t visar knappar i stället för
+ * en växlare.
+ */
+export interface IrDevice {
+  id: number
+  name: string
+  /** `infrared_tv`, `infrared_box`, eller annan `infrared_*`. */
+  category: string
+  deviceId: string | null
+}
+
+/** En IR-apparat som medlem i en grupp, med knapparna som trycks. */
+export interface GroupIrMember {
+  id: number
+  name: string
+  /** Knappar i tryckordning. Tom lista = apparaten gör inget vid åtgärden. */
+  on: string[]
+  off: string[]
+}
+
+/** Resultatet för en IR-apparat efter att gruppen styrts. */
+export interface GroupIrOutcome {
+  id: number
+  name: string
+  keys: string[]
+  ok: boolean
+  error: string | null
+}
+
+/** Svaret från `POST /groups/{gid}/on|off`. */
+export interface GroupActionResult {
+  action: string
+  ok: number
+  failed: number
+  ir: GroupIrOutcome[]
+}
+
+/** Svaret från ett IR-kommando. */
+export interface IrSendResult {
+  id: number
+  name: string
+  /** Knappen eller koden som skickades. */
+  sent: string | null
+}
+
 export interface Group {
   id: number
   name: string
@@ -59,11 +106,18 @@ export interface Group {
    * "Kontor". Alexa hör svenska namn dåligt, därför ett eget fält.
    */
   alexaName: string | null
-  /** Gruppen räknas som på om något uttag i den är på. */
+  /**
+   * Gruppen räknas som på om något uttag i den är på.
+   *
+   * Gäller BARA uttag. En grupp med enbart IR-apparater har inget läge alls –
+   * API:t vet inte om TV:n är på.
+   */
   on: Tri
   /** Finns på /groups/{gid}; listvyn ger oftast bara antal. */
   plugs: Plug[]
   plugCount: number
+  /** Alltid en lista, ofta tom. */
+  ir: GroupIrMember[]
 }
 
 export interface Schedule {
@@ -152,12 +206,21 @@ export type TimerCreate =
 /* Payloads använder API:ts fältnamn rakt av. API:t avvisar okända fält
    strikt (`json: unknown field`), så stavningen måste stämma exakt. */
 
+/** IR-medlem i en payload. `id` får vara nummer eller namn. */
+export interface GroupIrInput {
+  id: number | string
+  /** Högst 10 knappar. Utelämnad blir `["power"]`, tom lista = gör inget. */
+  on?: string[]
+  off?: string[]
+}
+
 export interface GroupCreate {
   name: string
   plugs: Array<number | string>
   icon?: string
   icon_color?: string
   alexa_name?: string
+  ir?: GroupIrInput[]
 }
 
 export interface GroupPatch {
@@ -168,4 +231,6 @@ export interface GroupPatch {
   icon_color?: string
   /** Tom sträng tar bort Alexa-namnet. */
   alexa_name?: string
+  /** ERSÄTTER hela IR-listan. Utelämnad ändrar ingenting. */
+  ir?: GroupIrInput[]
 }

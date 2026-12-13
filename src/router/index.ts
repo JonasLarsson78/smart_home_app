@@ -56,6 +56,12 @@ const routes: RouteRecordRaw[] = [
     meta: { title: 'Sensor', back: 'sensors' },
   },
   {
+    path: '/tv',
+    name: 'ir',
+    component: () => import('@/views/IrView.vue'),
+    meta: { title: 'TV & IR' },
+  },
+  {
     path: '/alexa',
     name: 'alexa',
     component: () => import('@/views/AlexaView.vue'),

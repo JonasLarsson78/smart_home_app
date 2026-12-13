@@ -1,11 +1,21 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ApiError, api, type Plug, type ScheduleCreate, type TimerCreate } from '@/api'
+import {
+  ApiError,
+  api,
+  type GroupIrMember,
+  type Plug,
+  type ScheduleCreate,
+  type TimerCreate,
+} from '@/api'
 import { useAsync } from '@/composables/useAsync'
 import { useDevicesStore } from '@/stores/devices'
 import { useToastStore } from '@/stores/toasts'
 import { groupColorStyle } from '@/utils/groupColors'
+import { describeGroupAction, isIrOnly } from '@/utils/groupAction'
+import { categoryInfo, keyLabel } from '@/utils/irKeys'
+import { useIrStore } from '@/stores/ir'
 import GroupForm from '@/components/GroupForm.vue'
 import GroupIcon from '@/components/GroupIcon.vue'
 import HistoryList from '@/components/HistoryList.vue'
@@ -21,6 +31,7 @@ import PowerSwitch from '@/components/ui/PowerSwitch.vue'
 const route = useRoute()
 const router = useRouter()
 const devices = useDevicesStore()
+const irStore = useIrStore()
 const toasts = useToastStore()
 
 const gid = computed(() => Number(route.params.gid))
@@ -58,6 +69,7 @@ function loadAll() {
 
 watch(gid, loadAll, { immediate: true })
 
+
 const scheduleOpen = ref(false)
 const timerOpen = ref(false)
 const editOpen = ref(false)
@@ -68,8 +80,33 @@ function fail(err: unknown, fallback: string) {
   toasts.error(err instanceof ApiError ? err.message : fallback)
 }
 
+/** Bara IR = inget läge att växla; vyn visar knappar i stället. */
+const irOnly = computed(() => (group.value ? isIrOnly(group.value) : false))
+
+const irMembers = computed(() => group.value?.ir ?? [])
+
+// IR-apparaterna behövs för ikonerna i listan.
+watch(
+  irMembers,
+  (members) => {
+    if (members.length && !irStore.loaded && !irStore.loading) void irStore.load(true)
+  },
+  { immediate: true },
+)
+
+function irIcon(id: number) {
+  const device = irStore.byId.get(id)
+  return device ? categoryInfo(device.category).icon : 'remote'
+}
+
+function keysText(keys: string[]): string {
+  return keys.length ? keys.map(keyLabel).join(' → ') : 'Inget'
+}
+
 async function power(action: 'on' | 'off' | 'toggle') {
-  await devices.setGroupPower(gid.value, action)
+  const result = await devices.setGroupPower(gid.value, action)
+  const feedback = describeGroupAction(result, group.value?.name ?? 'Gruppen', action)
+  if (feedback) toasts[feedback.kind](feedback.text)
   void detail.run()
 }
 
@@ -107,17 +144,19 @@ async function saveEdits(payload: {
   icon: string
   color: string
   alexaName: string
+  ir: GroupIrMember[]
 }) {
   saving.value = true
   formError.value = null
   try {
-    // Tomma strängar skickas med: så nollställs tidigare val på servern.
+    // Tomma strängar och listor skickas med: så nollställs tidigare val.
     await devices.updateGroup(gid.value, {
       name: payload.name,
       plugs: payload.plugs,
       icon: payload.icon,
       icon_color: payload.color,
       alexa_name: payload.alexaName,
+      ir: payload.ir.map((m) => ({ id: m.id, on: m.on, off: m.off })),
     })
     editOpen.value = false
     toasts.success('Gruppen uppdaterades.')
@@ -162,32 +201,72 @@ async function remove() {
         <div class="gh__text">
           <h1 class="gh__name">{{ group.name }}</h1>
           <p class="gh__meta">
-            {{ onCount }} av {{ members.length || group.plugCount }} uttag på
+            <template v-if="group.plugCount || members.length">
+              {{ onCount }} av {{ members.length || group.plugCount }} uttag på
+            </template>
+            <template v-if="group.ir.length">
+              <span v-if="group.plugCount || members.length" aria-hidden="true">·</span>
+              {{ group.ir.length }}
+              {{ group.ir.length === 1 ? 'IR-apparat' : 'IR-apparater' }}
+            </template>
           </p>
         </div>
 
         <PowerSwitch
+          v-if="!irOnly"
           size="lg"
           :state="group.on"
           :name="group.name"
           :busy="busy"
-          :disabled="!group.plugCount"
+          :disabled="!group.plugCount && !group.ir.length"
           @toggle="power('toggle')"
         />
       </header>
 
       <div class="gh__buttons">
-        <AppButton icon="power" :disabled="busy || !group.plugCount" @click="power('on')">
-          Slå på alla
+        <AppButton
+          icon="power"
+          :disabled="busy || (!group.plugCount && !group.ir.length)"
+          @click="power('on')"
+        >
+          {{ irOnly ? 'Starta' : 'Slå på alla' }}
         </AppButton>
-        <AppButton icon="power" :disabled="busy || !group.plugCount" @click="power('off')">
-          Stäng av alla
+        <AppButton
+          icon="power"
+          :disabled="busy || (!group.plugCount && !group.ir.length)"
+          @click="power('off')"
+        >
+          {{ irOnly ? 'Stäng av' : 'Stäng av alla' }}
         </AppButton>
         <AppButton icon="pencil" @click="editOpen = true">Ändra</AppButton>
         <AppButton icon="trash" variant="danger" @click="remove">Ta bort</AppButton>
       </div>
 
-      <section class="section">
+      <section v-if="group.ir.length" class="section">
+        <header class="section__head"><h2>IR-apparater</h2></header>
+        <p class="section__note">
+          IR skickar bara signaler, så appen vet inte om apparaterna är på.
+          Knapparna trycks i den ordning de står.
+        </p>
+
+        <ul class="irlist">
+          <li v-for="m in group.ir" :key="m.id" class="irlist__item">
+            <span class="irlist__icon" aria-hidden="true">
+              <AppIcon :name="irIcon(m.id)" :size="17" />
+            </span>
+
+            <span class="irlist__text">
+              <strong>{{ m.name }}</strong>
+              <span class="irlist__keys">
+                <span><em>På:</em> {{ keysText(m.on) }}</span>
+                <span><em>Av:</em> {{ keysText(m.off) }}</span>
+              </span>
+            </span>
+          </li>
+        </ul>
+      </section>
+
+      <section v-if="group.plugCount || members.length" class="section">
         <header class="section__head"><h2>Uttag i gruppen</h2></header>
 
         <div v-if="members.length" class="grid">
@@ -203,6 +282,15 @@ async function remove() {
           <AppButton @click="editOpen = true">Lägg till uttag</AppButton>
         </EmptyState>
       </section>
+
+      <EmptyState
+        v-if="!group.plugCount && !members.length && !group.ir.length"
+        icon="layers"
+        title="Tom grupp"
+        hint="Lägg till uttag eller IR-apparater för att kunna styra dem tillsammans."
+      >
+        <AppButton @click="editOpen = true">Lägg till</AppButton>
+      </EmptyState>
 
       <section class="section">
         <header class="section__head">
@@ -359,6 +447,61 @@ async function remove() {
   @include card;
 
   padding: var(--sp-2) var(--sp-4);
+}
+
+.irlist {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  list-style: none;
+  padding: 0;
+}
+
+.irlist__item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-3);
+  padding: var(--sp-3);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+}
+
+.irlist__icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 34px;
+  block-size: 34px;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: var(--r-sm);
+}
+
+.irlist__text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+
+  strong {
+    font-size: 0.9375rem;
+  }
+}
+
+.irlist__keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-4);
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+
+  em {
+    font-style: normal;
+    font-weight: 600;
+    color: var(--text-faint);
+  }
 }
 
 .grid {

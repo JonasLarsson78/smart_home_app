@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { ApiError } from '@/api'
+import { ApiError, type GroupIrMember } from '@/api'
 import { useDevicesStore } from '@/stores/devices'
 import { useToastStore } from '@/stores/toasts'
 import GroupCard from '@/components/GroupCard.vue'
@@ -21,6 +21,7 @@ async function create(payload: {
   icon: string
   color: string
   alexaName: string
+  ir: GroupIrMember[]
 }) {
   saving.value = true
   formError.value = null
@@ -29,6 +30,7 @@ async function create(payload: {
       icon: payload.icon,
       color: payload.color,
       alexaName: payload.alexaName,
+      ir: payload.ir.map((m) => ({ id: m.id, on: m.on, off: m.off })),
     })
     formOpen.value = false
     toasts.success(`Gruppen "${payload.name}" skapades.`)

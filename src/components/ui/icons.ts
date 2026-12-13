@@ -46,6 +46,19 @@ export type IconName =
   | 'gamepad'
   | 'mic'
   | 'copy'
+  // Fjärrkontroll
+  | 'remote'
+  | 'chevron-up'
+  | 'chevron-down'
+  | 'minus'
+  | 'volume'
+  | 'volume-off'
+  | 'play'
+  | 'pause'
+  | 'stop'
+  | 'menu'
+  | 'arrow-left'
+  | 'input'
 
 export const ICON_PATHS: Record<IconName, string[]> = {
   power: ['M12 3v9', 'M7.5 6.3a7 7 0 1 0 9 0'],
@@ -114,6 +127,26 @@ export const ICON_PATHS: Record<IconName, string[]> = {
   music: ['M9.5 17V4.2l11-2V15', 'M9.5 17a3 3 0 1 1-6 0 3 3 0 0 1 6 0z', 'M20.5 15a3 3 0 1 1-6 0 3 3 0 0 1 6 0z'],
   window: ['M4 4h16v16H4z', 'M12 4v16', 'M4 12h16'],
   car: ['M5 13l2.2-6h9.6L19 13', 'M3 13h18v5H3z', 'M7 18v2', 'M17 18v2', 'M6.5 15.5h1', 'M16.5 15.5h1'],
+  remote: [
+    'M7 2.5h10a2 2 0 0 1 2 2v15a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2z',
+    'M12 6.5h.01',
+    'M9 11h6',
+    'M9 15h.01',
+    'M12 15h.01',
+    'M15 15h.01',
+    'M12 18.5h.01',
+  ],
+  'chevron-up': ['M5 15l7-7 7 7'],
+  'chevron-down': ['M5 9l7 7 7-7'],
+  minus: ['M5 12h14'],
+  volume: ['M11 5 6.5 9H3v6h3.5L11 19z', 'M15 9.5a3.5 3.5 0 0 1 0 5', 'M17.8 7a7 7 0 0 1 0 10'],
+  'volume-off': ['M11 5 6.5 9H3v6h3.5L11 19z', 'M16 10l5 4', 'M21 10l-5 4'],
+  play: ['M8 5.5v13l11-6.5z'],
+  pause: ['M9.5 5.5v13', 'M14.5 5.5v13'],
+  stop: ['M6.5 6.5h11v11h-11z'],
+  menu: ['M4 7h16', 'M4 12h16', 'M4 17h16'],
+  'arrow-left': ['M19 12H5', 'M11 18l-6-6 6-6'],
+  input: ['M3 6h18v12H3z', 'M8 10v4', 'M12 10v4', 'M16 10v4'],
   mic: [
     'M12 14.5a3 3 0 0 0 3-3V5a3 3 0 1 0-6 0v6.5a3 3 0 0 0 3 3z',
     'M5.5 11a6.5 6.5 0 0 0 13 0',

@@ -2,16 +2,32 @@
 import { computed } from 'vue'
 import type { Group } from '@/api'
 import { useDevicesStore } from '@/stores/devices'
+import { useToastStore } from '@/stores/toasts'
 import { groupColorStyle } from '@/utils/groupColors'
+import { describeGroupAction, isIrOnly } from '@/utils/groupAction'
 import GroupIcon from './GroupIcon.vue'
+import AppIcon from './ui/AppIcon.vue'
 import PowerSwitch from './ui/PowerSwitch.vue'
 
 const props = defineProps<{ group: Group }>()
 
 const devices = useDevicesStore()
+const toasts = useToastStore()
 
 const busy = computed(() => devices.isBusy(`group:${props.group.id}`))
 const colorStyle = computed(() => groupColorStyle(props.group))
+
+/**
+ * En grupp med bara IR har inget på/av-läge – API:t vet inte om TV:n är på.
+ * Därför två knappar i stället för en växlare.
+ */
+const irOnly = computed(() => isIrOnly(props.group))
+
+async function run(action: 'on' | 'off' | 'toggle') {
+  const result = await devices.setGroupPower(props.group.id, action)
+  const feedback = describeGroupAction(result, props.group.name, action)
+  if (feedback) toasts[feedback.kind](feedback.text)
+}
 
 /** Antal uttag som är på – bara känt när detaljerna följt med. */
 const onCount = computed(() => {
@@ -20,10 +36,16 @@ const onCount = computed(() => {
 })
 
 const meta = computed(() => {
-  const total = props.group.plugCount
-  if (!total) return 'Inga uttag'
-  if (onCount.value === null) return `${total} uttag`
-  return `${onCount.value} av ${total} uttag på`
+  const plugs = props.group.plugCount
+  const ir = props.group.ir.length
+  const parts: string[] = []
+
+  if (plugs) {
+    parts.push(onCount.value === null ? `${plugs} uttag` : `${onCount.value} av ${plugs} uttag på`)
+  }
+  if (ir) parts.push(`${ir} ${ir === 1 ? 'IR-apparat' : 'IR-apparater'}`)
+
+  return parts.length ? parts.join(' · ') : 'Tom grupp'
 })
 </script>
 
@@ -37,19 +59,35 @@ const meta = computed(() => {
       <div class="gc__icon" :style="colorStyle" aria-hidden="true">
         <GroupIcon :group="group" :size="18" />
       </div>
+      <!-- Fjärrkontrollmärke så man ser att gruppen rör IR. -->
+      <span v-if="group.ir.length" class="gc__ir" title="Innehåller IR-apparater">
+        <AppIcon name="remote" :size="15" />
+      </span>
+
       <PowerSwitch
+        v-if="!irOnly"
         class="gc__switch"
         :state="group.on"
         :name="group.name"
         :busy="busy"
-        :disabled="group.plugCount === 0"
-        @toggle="devices.setGroupPower(group.id, 'toggle')"
+        :disabled="group.plugCount === 0 && group.ir.length === 0"
+        @toggle="run('toggle')"
       />
     </div>
 
     <div class="gc__text">
       <h3 class="gc__name">{{ group.name }}</h3>
       <p class="gc__meta">{{ meta }}</p>
+    </div>
+
+    <!-- Bara IR: inget läge att växla, så två tydliga knappar. -->
+    <div v-if="irOnly" class="gc__buttons">
+      <button type="button" class="gc__btn gc__btn--on" :disabled="busy" @click="run('on')">
+        Starta
+      </button>
+      <button type="button" class="gc__btn" :disabled="busy" @click="run('off')">
+        Stäng av
+      </button>
     </div>
   </article>
 </template>
@@ -125,6 +163,52 @@ const meta = computed(() => {
 .gc__switch {
   position: relative;
   z-index: 1;
+}
+
+.gc__ir {
+  display: grid;
+  place-items: center;
+  inline-size: 26px;
+  block-size: 26px;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: var(--r-xs);
+}
+
+/* Ovanför den täckande länken, annars går knapparna inte att trycka på. */
+.gc__buttons {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  gap: var(--sp-2);
+}
+
+.gc__btn {
+  @include focus-ring(-2px);
+
+  flex: 1;
+  min-height: 40px;
+  font-size: 0.8125rem;
+  font-weight: 550;
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+
+  &:hover:not(:disabled) {
+    background: var(--surface-hover);
+    border-color: var(--border-strong);
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: progress;
+  }
+}
+
+.gc__btn--on {
+  color: var(--on);
+  border-color: color-mix(in oklab, var(--on) 45%, var(--border));
 }
 
 .gc__name {
