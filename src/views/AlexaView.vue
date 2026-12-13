@@ -15,15 +15,12 @@ import EmptyState from '@/components/ui/EmptyState.vue'
 import { groupColorStyle } from '@/utils/groupColors'
 
 /**
- * Skillens namn, skrivet som man säger det.
+ * Skillens Invocation Name, som den är registrerad hos Alexa.
  *
- * I Alexa-konsolen står Invocation Name som `smart a. p. i` – punkterna är
- * Alexas sätt att stava ut bokstäver. Här visas den lästa formen i stället,
- * eftersom fraserna är till för att läsas högt.
- *
- * Byter du namn i konsolen är det bara den här raden som behöver ändras.
+ * Byter du namn i Alexa-konsolen är det bara den här raden som behöver
+ * ändras – alla fraser på sidan byggs av den.
  */
-const SKILL = 'smart api'
+const SKILL = 'smart hub'
 
 const devices = useDevicesStore()
 const toasts = useToastStore()

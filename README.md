@@ -296,15 +296,13 @@ man kan rätta och försöka igen.
 `/alexa` listar vad man kan säga, byggt av `alexa_name ?? name`:
 
 ```
-Alexa, ask smart api to turn on the office
-Alexa, ask smart api to turn off the office
-Alexa, ask smart api is the server running
+Alexa, ask smart hub to turn on the office
+Alexa, ask smart hub to turn off the office
+Alexa, ask smart hub is the server running
 ```
 
-Skillens namn ligger i `SKILL` i `src/views/AlexaView.vue` – en rad att ändra
-om du döper om den. I Alexa-konsolen står Invocation Name som `smart a. p. i`
-(punkterna är Alexas sätt att stava ut bokstäver); appen visar den lästa
-formen `smart api`, eftersom fraserna är till för att läsas högt.
+Skillens Invocation Name ligger i `SKILL` i `src/views/AlexaView.vue` – en rad
+att ändra om du döper om den i Alexa-konsolen.
 
 Saknar en grupp `alexa_name` visas en uppmaning att lägga till ett. Sidan nås
 från sidomenyn och från Inställningar – inte från tabbaren, som rymmer fem
