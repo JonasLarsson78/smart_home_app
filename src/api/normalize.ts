@@ -306,7 +306,8 @@ export function toTimer(raw: unknown): Timer {
   return {
     id: id(o, 'timer_id'),
     action: action(pick(o, 'action')),
-    at: isoish(pick(o, 'at', 'fire_at', 'runs_at', 'due_at')),
+    // API:t svarar med `run_at`; de övriga är kvar som skydd mot omdöpning.
+    at: isoish(pick(o, 'run_at', 'at', 'fire_at', 'runs_at', 'due_at')),
     inMinutes: num(pick(o, 'in_minutes', 'minutes_left', 'remaining_minutes')),
   }
 }

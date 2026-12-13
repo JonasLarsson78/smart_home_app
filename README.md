@@ -104,6 +104,7 @@ svar, och de är inte alltid de man gissar:
 | `batteryLevel` | `battery` – en **nivå** (`"high"`), inte procent |
 | `color` (grupp) | `icon_color` |
 | `alexaName` (grupp) | `alexa_name` |
+| `at` (timer) | `run_at` |
 | `at` | `time` eller `created_at` beroende på endpoint |
 
 Listor kommer ibland som `[...]`, ibland inslagna i `{days:[...]}` eller
