@@ -7,7 +7,7 @@ import { useDevicesStore } from '@/stores/devices'
 import { watt as fmtWatt } from '@/utils/format'
 import AppIcon from '../ui/AppIcon.vue'
 import ThemeToggle from './ThemeToggle.vue'
-import { NAV_ITEMS } from './navItems'
+import { NAV_ITEMS, matchesRoute } from './navItems'
 
 const route = useRoute()
 const router = useRouter()
@@ -20,8 +20,7 @@ async function logOut() {
 }
 
 function isActive(item: (typeof NAV_ITEMS)[number]): boolean {
-  const name = String(route.name ?? '')
-  return name === item.to.name || (item.matches?.includes(name) ?? false)
+  return matchesRoute(item, String(route.name ?? ''))
 }
 
 const summary = computed(() => {
