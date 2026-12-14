@@ -20,7 +20,7 @@ import { groupColorStyle } from '@/utils/groupColors'
  * Byter du namn i Alexa-konsolen är det bara den här raden som behöver
  * ändras – alla fraser på sidan byggs av den.
  */
-const SKILL = 'smart hub'
+const SKILL = 'house panel'
 
 const devices = useDevicesStore()
 const toasts = useToastStore()

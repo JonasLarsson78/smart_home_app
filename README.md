@@ -296,9 +296,9 @@ man kan rätta och försöka igen.
 `/alexa` listar vad man kan säga, byggt av `alexa_name ?? name`:
 
 ```
-Alexa, ask smart hub to turn on the office
-Alexa, ask smart hub to turn off the office
-Alexa, ask smart hub is the server running
+Alexa, ask house panel to turn on the office
+Alexa, ask house panel to turn off the office
+Alexa, ask house panel is the server running
 ```
 
 Skillens Invocation Name ligger i `SKILL` i `src/views/AlexaView.vue` – en rad
