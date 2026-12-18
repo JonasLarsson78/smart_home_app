@@ -2,8 +2,9 @@ import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import App from './App.vue'
 import { router } from './router'
-import { setUnauthorizedHandler } from './api/client'
+import { setConnectionHandler, setUnauthorizedHandler } from './api/client'
 import { useAuthStore } from './stores/auth'
+import { useConnectionStore } from './stores/connection'
 import './styles/global.scss'
 
 const app = createApp(App)
@@ -19,6 +20,12 @@ setUnauthorizedHandler(() => {
   if (!auth.isLoggedIn) return
   auth.sessionExpired()
   void router.replace({ name: 'login' })
+})
+
+// Varje anrops utfall matar anslutningsläget, så appen kan visa ett
+// ihållande besked i stället för en notis som försvinner.
+setConnectionHandler((error) => {
+  useConnectionStore().report(error)
 })
 
 app.use(router).mount('#app')

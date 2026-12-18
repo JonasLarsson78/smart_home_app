@@ -34,9 +34,18 @@ export class ApiError extends Error {
     return this.status === 404
   }
 
-  /** Nätverksfel, timeout eller proxy som inte nådde fram. */
-  get isOffline(): boolean {
-    return this.status === 0 || this.status === 502 || this.status === 504
+  /**
+   * Servern gick inte att nå, eller kunde inte svara.
+   *
+   * Täcker nätverksfel och timeout (status 0), proxy som inte nådde fram
+   * (502/504) och API:t som svarar men inte kan utföra något – typiskt när
+   * databasen ligger nere (500/503).
+   *
+   * Skiljer sig från 400/401/404/409, där servern mår bra och svaret är ett
+   * besked om just den förfrågan.
+   */
+  get isServerDown(): boolean {
+    return this.status === 0 || this.status >= 500
   }
 }
 
@@ -62,6 +71,23 @@ let onUnauthorized: (() => void) | null = null
 
 export function setUnauthorizedHandler(fn: (() => void) | null): void {
   onUnauthorized = fn
+}
+
+/**
+ * Rapporterar varje anrops utfall, så appen kan visa ett ihållande besked
+ * när servern inte går att nå.
+ *
+ * `null` som fel betyder att anropet gick igenom. Fel som bara gäller den
+ * enskilda förfrågan (400, 404, 409) rapporteras inte – servern mår bra då.
+ */
+let onConnection: ((error: ApiError | null) => void) | null = null
+
+export function setConnectionHandler(fn: ((error: ApiError | null) => void) | null): void {
+  onConnection = fn
+}
+
+function report(error: ApiError | null): void {
+  if (!error || error.isServerDown) onConnection?.(error)
 }
 
 function buildUrl(path: string, query?: Query, base = BASE): string {
@@ -111,12 +137,14 @@ export async function request<T = unknown>(path: string, options: RequestOptions
   } catch (err) {
     if (signal?.aborted) throw err // anroparen avbröt medvetet
     const timedOut = err instanceof DOMException && err.name === 'TimeoutError'
-    throw new ApiError(
+    const failure = new ApiError(
       0,
       timedOut
         ? `Tog för lång tid (över ${Math.round(timeoutMs / 1000)} s). Svarar servern?`
         : 'Kunde inte nå servern. Kontrollera nätverket.',
     )
+    report(failure)
+    throw failure
   }
 
   const text = await res.text()
@@ -133,9 +161,12 @@ export async function request<T = unknown>(path: string, options: RequestOptions
     // En utgången session ska slå igenom i hela appen, inte bara i den vy
     // som råkade göra anropet.
     if (res.status === 401) onUnauthorized?.()
-    throw new ApiError(res.status, messageFrom(parsed, res.status, res.statusText), parsed)
+    const failure = new ApiError(res.status, messageFrom(parsed, res.status, res.statusText), parsed)
+    report(failure)
+    throw failure
   }
 
+  report(null)
   return parsed as T
 }
 

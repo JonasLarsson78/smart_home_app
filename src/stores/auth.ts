@@ -31,6 +31,8 @@ function toUser(raw: unknown): SessionUser {
 
 export const useAuthStore = defineStore('auth', () => {
   const user = ref<SessionUser | null>(null)
+  /** Sant när sessionskollen föll på att servern inte svarade. */
+  const serverDown = ref(false)
   /** Null tills vi vet – skiljer "inte kontrollerat än" från "utloggad". */
   const checked = ref(false)
   const busy = ref(false)
@@ -47,10 +49,19 @@ export const useAuthStore = defineStore('auth', () => {
   async function check(): Promise<boolean> {
     busy.value = true
     try {
-      user.value = toUser(await http.get<unknown>('/auth/me', undefined, { base: '/api' }))
+      // Kort timeout: det här är ett litet anrop som blockerar HELA appen
+      // tills det svarat – routerns guard väntar på det. Standardens 30 s
+      // är till för enhetsfrågor över wifi och skulle ge en tom skärm så
+      // länge om API:t hänger.
+      user.value = toUser(
+        await http.get<unknown>('/auth/me', undefined, { base: '/api', timeoutMs: 8000 }),
+      )
+      serverDown.value = false
       return true
     } catch (err) {
       // 401 är det normala svaret för en utloggad besökare, inte ett fel.
+      const down = err instanceof ApiError && err.isServerDown
+      serverDown.value = down
       if (!(err instanceof ApiError && err.isAuth)) {
         error.value = err instanceof Error ? err.message : 'Kunde inte nå servern.'
       }
@@ -66,12 +77,13 @@ export const useAuthStore = defineStore('auth', () => {
     busy.value = true
     error.value = null
     try {
-      await http.post('/auth/login', { email, password }, { base: '/api' })
+      await http.post('/auth/login', { email, password }, { base: '/api', timeoutMs: 15_000 })
       // Cookien är satt; hämta vem det blev.
       await check()
       return isLoggedIn.value
     } catch (err) {
       user.value = null
+      serverDown.value = err instanceof ApiError && err.isServerDown
       error.value =
         err instanceof ApiError
           ? err.isAuth
@@ -103,5 +115,16 @@ export const useAuthStore = defineStore('auth', () => {
     checked.value = true
   }
 
-  return { user, checked, busy, error, isLoggedIn, check, login, logout, sessionExpired }
+  return {
+    user,
+    checked,
+    busy,
+    error,
+    serverDown,
+    isLoggedIn,
+    check,
+    login,
+    logout,
+    sessionExpired,
+  }
 })

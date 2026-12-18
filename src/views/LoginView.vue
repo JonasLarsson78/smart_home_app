@@ -5,6 +5,7 @@ import { useAuthStore } from '@/stores/auth'
 import AppButton from '@/components/ui/AppButton.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import FormField from '@/components/ui/FormField.vue'
+import ServerDown from '@/components/ServerDown.vue'
 
 const auth = useAuthStore()
 const route = useRoute()
@@ -14,6 +15,19 @@ const email = ref('')
 const password = ref('')
 
 const canSubmit = computed(() => email.value.trim() !== '' && password.value !== '')
+
+/**
+ * Servern är nere – då är formuläret meningslöst.
+ *
+ * Att visa "databasen svarar inte" som ett fält-fel läser som att man
+ * skrivit fel lösenord. Det är ett driftavbrott, inte ett inloggningsfel.
+ */
+const outage = computed(() => auth.serverDown)
+
+async function retry() {
+  await auth.check()
+  if (auth.isLoggedIn) await router.replace('/')
+}
 
 async function submit() {
   if (!canSubmit.value || auth.busy) return
@@ -29,7 +43,10 @@ async function submit() {
 
 <template>
   <div class="login">
-    <form class="login__card" @submit.prevent="submit">
+    <!-- Ingen kort-wrapper: panelen ÄR kortet, annars blir det dubbla ramar. -->
+    <ServerDown v-if="outage" class="login__outage" :retrying="auth.busy" @retry="retry" />
+
+    <form v-else class="login__card" @submit.prevent="submit">
       <span class="login__mark" aria-hidden="true"><AppIcon name="bolt" :size="22" /></span>
 
       <div class="login__head">
@@ -101,6 +118,12 @@ async function submit() {
   inline-size: 100%;
   max-inline-size: 380px;
   padding: var(--sp-5);
+  box-shadow: var(--shadow-lg);
+}
+
+.login__outage {
+  inline-size: 100%;
+  max-inline-size: 380px;
   box-shadow: var(--shadow-lg);
 }
 
